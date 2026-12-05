@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Raven — Personal AI Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">🪶</div>
+        <div>
+          <div class="brand-name">Raven</div>
+          <div class="brand-sub" id="greeting">Welcome back</div>
+        </div>
+      </div>
+
+      <div class="side-label">Workspaces</div>
+      <nav id="wsNav" class="ws-nav"></nav>
+
+      <div class="side-label">Today</div>
+      <div class="side-card">
+        <div class="side-row"><span>Clocked in</span><strong id="sideRunning">—</strong></div>
+        <div class="side-row"><span>Total today</span><strong id="sideToday">0h 00m</strong></div>
+      </div>
+
+      <div class="side-bottom">
+        <button class="btn ghost full" id="themeBtn" title="Switch day / night">🌙 Night mode</button>
+        <button class="btn ghost full" id="settingsBtn">⚙ Settings</button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="banner" id="banner">
+        <div>
+          <div class="banner-kicker" id="wsKicker"></div>
+          <h1 id="wsTitle"></h1>
+          <div class="banner-date" id="todayDate"></div>
+        </div>
+        <div class="clock">
+          <div class="clock-time" id="clockTimer">00:00:00</div>
+          <div class="clock-sub" id="clockSub">Not clocked in</div>
+          <button class="btn clock-btn" id="clockBtn">Clock in</button>
+        </div>
+      </header>
+
+      <div class="tabs" id="tabs">
+        <button data-tab="dash" class="active">Dashboard</button>
+        <button data-tab="assistant">Ask Raven</button>
+        <button data-tab="time">Time log</button>
+        <button data-tab="tools">Tools &amp; links</button>
+      </div>
+
+      <!-- Dashboard -->
+      <section class="tab-panel active" id="tab-dash">
+        <div class="grid">
+          <div class="card span-2" id="habitsCard" hidden>
+            <div class="card-head">
+              <h2>Daily rhythm</h2>
+              <span class="muted" id="habitScore"></span>
+            </div>
+            <div class="habits">
+              <label class="habit">
+                <input type="checkbox" id="hDevotion" />
+                <span class="habit-icon">📖</span>
+                <span class="habit-body"><strong>Bible &amp; devotion</strong>
+                  <input type="text" id="hVerse" placeholder="Today's verse or reflection" /></span>
+              </label>
+              <label class="habit">
+                <input type="checkbox" id="hChapter" />
+                <span class="habit-icon">📚</span>
+                <span class="habit-body"><strong>Read 1 chapter</strong>
+                  <input type="text" id="hBook" placeholder="Book &amp; chapter" /></span>
+              </label>
+              <div class="habit">
+                <span class="habit-icon">👟</span>
+                <span class="habit-body"><strong>Exercise &amp; steps</strong>
+                  <span class="inline-inputs">
+                    <input type="number" id="hSteps" min="0" placeholder="Steps" />
+                    <input type="number" id="hExercise" min="0" placeholder="Minutes" />
+                  </span>
+                  <span class="bar"><span id="stepsBar"></span></span>
+                  <small class="muted" id="stepsLabel"></small>
+                </span>
+              </div>
+              <div class="habit">
+                <span class="habit-icon">🌙</span>
+                <span class="habit-body"><strong>Sleep</strong>
+                  <span class="inline-inputs">
+                    <input type="number" id="hSleep" min="0" max="24" step="0.25" placeholder="Hours" />
+                  </span>
+                  <span class="bar"><span id="sleepBar"></span></span>
+                  <small class="muted" id="sleepLabel"></small>
+                </span>
+              </div>
+            </div>
+            <div class="week" id="weekStrip"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Tasks</h2><span class="muted" id="taskCount"></span></div>
+            <form id="taskForm" class="row-form">
+              <input type="text" id="taskInput" placeholder="Add a task…" />
+              <button class="btn accent" type="submit">Add</button>
+            </form>
+            <ul class="tasks" id="taskList"></ul>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Quick links</h2><button class="link-btn" data-goto="tools">Manage</button></div>
+            <div class="quick-links" id="quickLinks"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Notes</h2><span class="muted" id="notesSaved"></span></div>
+            <textarea id="notes" rows="7" placeholder="Anything to remember for this workspace…"></textarea>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Time this week</h2></div>
+            <div class="stat-row">
+              <div class="stat"><div class="stat-num" id="statToday">0h</div><div class="muted">Today</div></div>
+              <div class="stat"><div class="stat-num" id="statWeek">0h</div><div class="muted">This week</div></div>
+              <div class="stat"><div class="stat-num" id="statSessions">0</div><div class="muted">Sessions</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Assistant -->
+      <section class="tab-panel" id="tab-assistant">
+        <div class="card chat-card">
+          <div class="card-head">
+            <h2>Raven <span class="muted" id="chatWs"></span></h2>
+            <button class="link-btn" id="clearChat">Clear conversation</button>
+          </div>
+          <div class="chat" id="chat"></div>
+          <div class="suggestions" id="suggestions"></div>
+          <form id="chatForm" class="chat-form">
+            <textarea id="chatInput" rows="2" placeholder="Ask Raven…  (Enter to send, Shift+Enter for new line)"></textarea>
+            <button class="btn accent" id="chatSend" type="submit">Send</button>
+          </form>
+          <p class="muted small" id="chatNotice"></p>
+        </div>
+      </section>
+
+      <!-- Time log -->
+      <section class="tab-panel" id="tab-time">
+        <div class="card">
+          <div class="card-head">
+            <h2>Time log</h2>
+            <div class="row-gap">
+              <select id="timeFilter">
+                <option value="ws">This workspace</option>
+                <option value="all">All workspaces</option>
+              </select>
+              <button class="btn ghost" id="exportCsv">Export CSV</button>
+            </div>
+          </div>
+          <form id="manualForm" class="manual-form">
+            <span class="muted">Add a missed entry:</span>
+            <input type="date" id="mDate" required />
+            <input type="time" id="mStart" required />
+            <span>to</span>
+            <input type="time" id="mEnd" required />
+            <input type="text" id="mNote" placeholder="Note (optional)" />
+            <button class="btn ghost" type="submit">Add</button>
+          </form>
+          <table class="log">
+            <thead><tr><th>Workspace</th><th>Date</th><th>In</th><th>Out</th><th>Duration</th><th>Note</th><th></th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+          <p class="muted" id="logEmpty">No time logged yet.</p>
+        </div>
+      </section>
+
+      <!-- Tools -->
+      <section class="tab-panel" id="tab-tools">
+        <div class="card">
+          <div class="card-head"><h2>Tools &amp; links for <span id="toolsWs"></span></h2></div>
+          <p class="muted">Link the tools you use for this workspace — email, CRMs, client systems, docs. They open in a new tab.</p>
+          <form id="linkForm" class="row-form">
+            <input type="text" id="linkIcon" class="icon-input" placeholder="🔗" maxlength="2" />
+            <input type="text" id="linkLabel" placeholder="Name (e.g. Work email)" required />
+            <input type="url" id="linkUrl" placeholder="https://…" required />
+            <button class="btn accent" type="submit">Add link</button>
+          </form>
+          <ul class="link-list" id="linkList"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings dialog -->
+  <dialog id="settings">
+    <form method="dialog" class="dialog-body">
+      <h2>Settings</h2>
+      <label>Your first name
+        <input type="text" id="sName" placeholder="e.g. Julie Ann" />
+      </label>
+      <label>Anthropic API key <small class="muted">(powers Raven)</small>
+        <input type="password" id="sKey" placeholder="sk-ant-…" autocomplete="off" />
+      </label>
+      <p class="muted small">Your key is stored only in this browser (localStorage) and sent directly to Anthropic. Create one at console.anthropic.com. Use this on your own device only.</p>
+      <label>Daily step goal <input type="number" id="sSteps" min="0" step="500" /></label>
+      <label>Sleep goal (hours) <input type="number" id="sSleep" min="0" max="12" step="0.5" /></label>
+      <div class="row-gap">
+        <button class="btn ghost" type="button" id="exportJson">Back up data</button>
+        <label class="btn ghost file-btn">Restore backup<input type="file" id="importJson" accept="application/json" hidden /></label>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel">Cancel</button>
+        <button class="btn accent" id="saveSettings" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
