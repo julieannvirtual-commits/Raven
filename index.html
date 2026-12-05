@@ -52,6 +52,7 @@
 
       <div class="tabs" id="tabs">
         <button data-tab="dash" class="active">Dashboard</button>
+        <button data-tab="crm" id="crmTabBtn" hidden>CRM</button>
         <button data-tab="assistant">Ask Raven</button>
         <button data-tab="time">Time log</button>
         <button data-tab="tools">Tools &amp; links</button>
@@ -180,6 +181,88 @@
         </div>
       </section>
 
+      <!-- CRM (Dispute Hub Blue) -->
+      <section class="tab-panel" id="tab-crm">
+        <div class="subtabs" id="crmTabs">
+          <button data-crm="pipeline" class="active">Pipeline</button>
+          <button data-crm="leads">Leads</button>
+          <button data-crm="sales">Sales</button>
+          <button data-crm="email">Email marketing</button>
+          <button class="btn accent push-right" id="newLead" type="button">+ New lead</button>
+        </div>
+
+        <div class="crm-view active" id="crm-pipeline">
+          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit.</p>
+          <div class="kanban" id="kanban"></div>
+        </div>
+
+        <div class="crm-view" id="crm-leads">
+          <div class="card">
+            <div class="card-head">
+              <h2>Leads &amp; clients</h2>
+              <div class="row-gap">
+                <input type="search" id="leadSearch" placeholder="Search…" class="w-auto" />
+                <select id="leadStage"><option value="">All stages</option></select>
+                <button class="btn ghost" id="leadCsv" type="button">Export CSV</button>
+                <label class="btn ghost file-btn" title="Columns: name, email, phone, source, stage, value, notes, opt-in">Import CSV<input type="file" id="leadImport" accept=".csv,text/csv" hidden /></label>
+              </div>
+            </div>
+            <table class="log">
+              <thead><tr><th>Name</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails OK</th></tr></thead>
+              <tbody id="leadBody"></tbody>
+            </table>
+            <p class="muted" id="leadEmpty">No leads yet. Click “+ New lead” to add your first one.</p>
+          </div>
+        </div>
+
+        <div class="crm-view" id="crm-sales">
+          <div class="tile-row" id="salesStats"></div>
+          <div class="card">
+            <div class="card-head"><h2>Signed clients</h2></div>
+            <table class="log">
+              <thead><tr><th>Client</th><th>Signed</th><th>Stage</th><th>Value</th></tr></thead>
+              <tbody id="salesBody"></tbody>
+            </table>
+            <p class="muted" id="salesEmpty">No signed clients yet. Move a lead to “Signed client” and it shows up here.</p>
+          </div>
+        </div>
+
+        <div class="crm-view" id="crm-email">
+          <div class="compose-grid">
+            <div class="card">
+              <div class="card-head"><h2 id="cTitle">New campaign</h2><button class="link-btn" id="cNew" type="button">Start new</button></div>
+              <div class="form-stack">
+                <div class="two">
+                  <label>Campaign name<input id="cName" placeholder="e.g. December check-in" /></label>
+                  <label>Send from<select id="cFrom"></select></label>
+                </div>
+                <label>Send to<select id="cAudience"></select><small class="muted" id="cCount"></small></label>
+                <div class="row-form">
+                  <input id="cDraftPrompt" placeholder="Tell Raven what this email is about…" />
+                  <button class="btn ghost" type="button" id="cDraftBtn">✨ Draft with Raven</button>
+                </div>
+                <label>Subject<input id="cSubject" /></label>
+                <label>Message <small class="muted">Use {first_name} to greet each person by name</small><textarea id="cBody" rows="10"></textarea></label>
+                <label>Footer <small class="muted">(added to every email)</small><textarea id="cFooter" rows="4"></textarea></label>
+                <div class="notice">Credit repair marketing rules: only email people who opted in, include your mailing address and a way to unsubscribe, and never promise to remove accurate items or guarantee a score increase.</div>
+                <div class="row-gap">
+                  <button class="btn accent" type="button" id="cSave">Save campaign</button>
+                  <button class="btn ghost" type="button" id="cPrepare">Send one by one</button>
+                  <button class="btn ghost" type="button" id="cBcc">Copy email list</button>
+                  <button class="btn ghost" type="button" id="cExport" title="Upload to an email marketing service">Export list (CSV)</button>
+                </div>
+                <ul class="send-list" id="sendList"></ul>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Campaigns</h2></div>
+              <ul class="link-list" id="campaignList"></ul>
+              <p class="muted" id="campaignEmpty">No campaigns yet.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Tools -->
       <section class="tab-panel" id="tab-tools">
         <div class="card">
@@ -208,6 +291,19 @@
         <input type="password" id="sKey" placeholder="sk-ant-…" autocomplete="off" />
       </label>
       <p class="muted small">Your key is stored only in this browser (localStorage) and sent directly to Anthropic. Create one at console.anthropic.com. Use this on your own device only.</p>
+      <label>Personal email
+        <input type="email" id="sPersonalEmail" placeholder="you@gmail.com" />
+      </label>
+      <label>Email service
+        <select id="sMail">
+          <option value="google">Gmail / Google Workspace</option>
+          <option value="outlook">Outlook / Microsoft 365</option>
+          <option value="mailto">My computer's mail app</option>
+        </select>
+      </label>
+      <label>Business mailing address <small class="muted">(goes in the footer of marketing emails)</small>
+        <input type="text" id="sAddress" placeholder="Street, City, State ZIP" />
+      </label>
       <label>Daily step goal <input type="number" id="sSteps" min="0" step="500" /></label>
       <label>Sleep goal (hours) <input type="number" id="sSleep" min="0" max="12" step="0.5" /></label>
       <div class="row-gap">
@@ -217,6 +313,39 @@
       <div class="dialog-actions">
         <button class="btn ghost" value="cancel">Cancel</button>
         <button class="btn accent" id="saveSettings" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Lead dialog -->
+  <dialog id="leadDlg">
+    <form method="dialog" class="dialog-body">
+      <h2 id="leadDlgTitle">New lead</h2>
+      <div class="two">
+        <label>Full name<input id="lName" required /></label>
+        <label>Phone<input id="lPhone" type="tel" /></label>
+      </div>
+      <label>Email<input id="lEmail" type="email" /></label>
+      <div class="two">
+        <label>Stage<select id="lStageSel"></select></label>
+        <label>Deal value ($)<input id="lValue" type="number" min="0" step="1" /></label>
+      </div>
+      <div class="two">
+        <label>Source<input id="lSource" list="sourceList" placeholder="Referral, Facebook…" /></label>
+        <label>Next follow-up<input id="lFollow" type="date" /></label>
+      </div>
+      <datalist id="sourceList">
+        <option value="Referral"></option><option value="Facebook"></option><option value="Instagram"></option>
+        <option value="TikTok"></option><option value="Google"></option><option value="Website"></option><option value="Event"></option>
+      </datalist>
+      <label class="check"><input type="checkbox" id="lConsent" /> OK to send marketing emails (they opted in)</label>
+      <label>Notes<textarea id="lNotes" rows="3"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost danger" id="lDelete">Delete</button>
+        <button type="button" class="btn ghost" id="lEmailBtn">✉️ Email</button>
+        <span class="push-right"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn accent" value="save">Save</button>
       </div>
     </form>
   </dialog>

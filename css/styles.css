@@ -271,6 +271,59 @@ dialog::backdrop { background: rgba(13, 22, 41, 0.55); }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+
+/* CRM */
+.push-right { margin-left: auto; }
+.w-auto { width: auto; }
+.subtabs { display: flex; gap: 6px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.subtabs [data-crm] {
+  border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 99px;
+  padding: 7px 15px; font: inherit; cursor: pointer;
+}
+.subtabs [data-crm].active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.crm-view { display: none; }
+.crm-view.active { display: block; }
+.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 10px; }
+.kcol {
+  background: var(--panel-2); border: 1px solid var(--line); border-top: 4px solid #1e5bd8; border-radius: 14px;
+  padding: 10px; min-height: 260px; display: flex; flex-direction: column; gap: 8px;
+}
+.kcol.won { border-top-color: #2f9e63; }
+.kcol.lost { border-top-color: var(--muted); }
+.kcol.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.khead { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; margin-bottom: 2px; }
+.kcard {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; cursor: grab; font-size: 0.9rem;
+}
+.kcard:hover { border-color: var(--accent); }
+.kname { font-weight: 600; }
+.kdue { font-size: 0.76rem; margin-top: 4px; color: var(--muted); }
+.kdue.today { color: #b7791f; font-weight: 600; }
+.kdue.late, td.late { color: var(--burgundy-2); font-weight: 600; }
+[data-theme="night"] .kdue.today { color: var(--butter); }
+[data-theme="night"] .kdue.late, [data-theme="night"] td.late { color: #ff8fab; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 0.76rem; background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; }
+.pill.won, .pill.active, .pill.done { background: rgba(47, 158, 99, 0.15); border-color: rgba(47, 158, 99, 0.45); }
+.pill.lost { opacity: 0.7; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--panel-2); }
+.tile-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { text-align: center; padding: 18px 10px; }
+.tile .stat-num { font-size: 1.7rem; }
+.compose-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.form-stack { display: flex; flex-direction: column; gap: 12px; }
+.form-stack > label, .two > label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; font-size: 0.9rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.notice { background: rgba(246, 226, 127, 0.25); border: 1px solid var(--butter-2); border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; }
+.send-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.send-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.send-list li.done span { color: var(--muted); }
+.dialog-body label.check { flex-direction: row; align-items: center; gap: 8px; }
+.check input { width: 18px; height: 18px; accent-color: var(--burgundy); }
+.btn.danger { color: var(--burgundy-2); }
+#leadDlg { width: min(580px, 94vw); }
+.qlink.inbox { border-color: color-mix(in srgb, var(--ws-b) 60%, var(--line)); }
+
 /* Responsive */
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
@@ -278,6 +331,8 @@ dialog::backdrop { background: rgba(13, 22, 41, 0.55); }
   .side-bottom { flex-direction: row; }
   .grid, .habits { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
+  .compose-grid, .two { grid-template-columns: 1fr; }
+  .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main { padding: 16px; }
   .clock { text-align: left; }
   .msg { max-width: 92%; }

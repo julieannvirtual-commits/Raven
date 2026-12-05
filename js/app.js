@@ -29,13 +29,15 @@ const WORKSPACES = [
     name: "Dispute Hub Blue",
     sub: "Credit repair",
     colors: { a: "#1e5bd8", b: "#bcd5ff", ink: "#ffffff" },
+    inboxes: ["team@frontervirtual.com", "disputehubblue@frontervirtual.com"],
+    crm: true,
     context:
       "This is Dispute Hub Blue, the user's own credit repair business. Help with client follow-ups, dispute letter drafts (FCRA-based, factual, never advising false statements), bureau processes, and business admin. Never invent account details.",
     suggestions: [
+      "Who should I follow up with today?",
       "Draft a 609 information request letter template",
       "Write a client onboarding checklist",
       "Explain the 30-day bureau investigation timeline",
-      "Draft a follow-up email to a client",
     ],
     links: [
       { icon: "🔎", label: "Annual Credit Report", url: "https://www.annualcreditreport.com/" },
@@ -50,6 +52,7 @@ const WORKSPACES = [
     name: "CantquitChris",
     sub: "with Chris Townsend",
     colors: { a: "#0e0e0e", b: "#d4af37", ink: "#d4af37" },
+    inboxes: ["admin@cantquitchris.com"],
     context:
       "This is the CantquitChris workspace, where the user works with Chris Townsend. Help with emails, scheduling, task tracking and anything related to Chris's system. Keep a professional, polished tone.",
     suggestions: [
@@ -59,7 +62,6 @@ const WORKSPACES = [
       "What should I prioritize today?",
     ],
     links: [
-      { icon: "✉️", label: "Work email", url: "https://mail.google.com/" },
       { icon: "🏆", label: "Chris's system", url: "https://example.com/" },
     ],
   },
@@ -74,11 +76,12 @@ function defaultState() {
     workspaces[w.id] = { links: w.links.map((l) => ({ ...l })), tasks: [], chat: [], notes: "" };
   }
   return {
-    settings: { name: "", theme: "day", apiKey: "", stepGoal: 8000, sleepGoal: 8 },
+    settings: { name: "", theme: "day", apiKey: "", stepGoal: 8000, sleepGoal: 8, personalEmail: "", mailProvider: "google", address: "" },
     active: "personal",
     workspaces,
     time: { sessions: [], running: null },
     habits: {},
+    crm: { contacts: [], campaigns: [] },
   };
 }
 
@@ -92,7 +95,10 @@ function load() {
     for (const id of Object.keys(base.workspaces)) {
       if (!s.workspaces?.[id]) (s.workspaces ||= {})[id] = base.workspaces[id];
     }
-    return { ...base, ...s, settings: { ...base.settings, ...s.settings } };
+    // the inbox is now shown automatically, so drop the old placeholder link
+    const cqc = s.workspaces.cqc;
+    cqc.links = (cqc.links || []).filter((l) => !(l.label === "Work email" && l.url === "https://mail.google.com/"));
+    return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm } };
   } catch {
     return defaultState();
   }
@@ -327,9 +333,15 @@ function renderTasks() {
 function renderLinks() {
   const links = curData().links;
   $("toolsWs").textContent = cur().name;
+  const inboxLinks = inboxesFor(state.active).map((e) =>
+    el("a", { class: "qlink inbox", href: inboxUrl(e), target: "_blank", rel: "noopener noreferrer", title: `Open ${e}` }, `✉️ ${e}`),
+  );
+  const toolLinks = links.map((l) =>
+    el("a", { class: "qlink", href: safeUrl(l.url) || "#", target: "_blank", rel: "noopener noreferrer" }, `${l.icon || "🔗"} ${l.label}`),
+  );
   $("quickLinks").replaceChildren(
-    ...(links.length
-      ? links.map((l) => el("a", { class: "qlink", href: safeUrl(l.url) || "#", target: "_blank", rel: "noopener noreferrer" }, `${l.icon || "🔗"} ${l.label}`))
+    ...(inboxLinks.length || toolLinks.length
+      ? [...inboxLinks, ...toolLinks]
       : [el("p", { class: "muted" }, "No links yet — add your tools in Tools & links.")]),
   );
   $("linkList").replaceChildren(
@@ -445,8 +457,502 @@ function renderAll() {
   renderStats();
   renderLog();
   renderChat();
+  renderCrm();
   $("notes").value = curData().notes;
   tick();
+}
+
+function showTab(name) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+  if (name === "assistant") $("chatInput").focus();
+}
+
+// ---------- Email ----------
+function inboxesFor(wsId) {
+  if (wsId === "personal") return state.settings.personalEmail ? [state.settings.personalEmail] : [];
+  return wsById[wsId].inboxes || [];
+}
+
+function inboxUrl(email) {
+  if (state.settings.mailProvider === "outlook") return "https://outlook.office.com/mail/";
+  return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(email)}`;
+}
+
+function composeUrl(from, to, subject, body) {
+  const e = encodeURIComponent;
+  const p = state.settings.mailProvider;
+  if (p === "outlook") return `https://outlook.office.com/mail/deeplink/compose?to=${e(to)}&subject=${e(subject)}&body=${e(body)}`;
+  if (p === "mailto") return `mailto:${to}?subject=${e(subject)}&body=${e(body)}`;
+  return `https://mail.google.com/mail/?authuser=${e(from)}&view=cm&fs=1&to=${e(to)}&su=${e(subject)}&body=${e(body)}`;
+}
+
+function toCsv(rows) {
+  return rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { f += '"'; i++; } else q = false;
+      } else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(f); f = ""; }
+    else if (ch === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+    else if (ch !== "\r") f += ch;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+// ---------- CRM (Dispute Hub Blue) ----------
+const STAGES = [
+  { id: "new", name: "New lead" },
+  { id: "contacted", name: "Contacted" },
+  { id: "consult", name: "Consultation booked" },
+  { id: "proposal", name: "Proposal sent" },
+  { id: "won", name: "Signed client", won: true },
+  { id: "active", name: "Disputes in progress", won: true },
+  { id: "done", name: "Completed", won: true },
+  { id: "lost", name: "Lost" },
+];
+const stageById = Object.fromEntries(STAGES.map((s) => [s.id, s]));
+const money = (n) => Number(n || 0).toLocaleString([], { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const firstName = (n) => (n || "").trim().split(/\s+/)[0] || "there";
+const crm = () => state.crm;
+const isOpen = (c) => !stageById[c.stage]?.won && c.stage !== "lost";
+let crmView = "pipeline";
+let editingLead = null;
+let currentCampaign = null;
+
+function renderCrm() {
+  const on = !!cur().crm;
+  $("crmTabBtn").hidden = !on;
+  if (!on) {
+    if ($("tab-crm").classList.contains("active")) showTab("dash");
+    return;
+  }
+  document.querySelectorAll("#crmTabs [data-crm]").forEach((b) => b.classList.toggle("active", b.dataset.crm === crmView));
+  document.querySelectorAll(".crm-view").forEach((v) => v.classList.toggle("active", v.id === `crm-${crmView}`));
+  renderKanban();
+  renderLeads();
+  renderSales();
+  renderEmail();
+}
+
+function setStage(c, stage) {
+  if (c.stage === stage) return;
+  c.stage = stage;
+  if (stageById[stage].won && !c.signed) c.signed = dayKey();
+  save();
+  renderCrm();
+  toast(`${c.name} → ${stageById[stage].name}`);
+}
+
+function renderKanban() {
+  const today = dayKey();
+  $("kanban").replaceChildren(
+    ...STAGES.map((st) => {
+      const items = crm().contacts.filter((c) => c.stage === st.id);
+      const total = items.reduce((a, c) => a + Number(c.value || 0), 0);
+      const col = el(
+        "div",
+        { class: `kcol${st.won ? " won" : ""}${st.id === "lost" ? " lost" : ""}` },
+        el("div", { class: "khead" }, el("strong", {}, st.name), el("span", { class: "muted" }, `${items.length}${total ? ` · ${money(total)}` : ""}`)),
+        ...items.map((c) => {
+          const due = c.followUp && isOpen(c) ? c.followUp : "";
+          return el(
+            "div",
+            {
+              class: "kcard",
+              draggable: "true",
+              ondragstart: (e) => e.dataTransfer.setData("text/plain", c.id),
+              onclick: () => openLead(c),
+            },
+            el("div", { class: "kname" }, c.name),
+            c.value ? el("div", { class: "muted small" }, money(c.value)) : null,
+            due
+              ? el("div", { class: `kdue${due < today ? " late" : due === today ? " today" : ""}` },
+                  `Follow up ${due === today ? "today" : fmtDate(`${due}T12:00`)}`)
+              : null,
+          );
+        }),
+      );
+      col.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        col.classList.add("over");
+      });
+      col.addEventListener("dragleave", () => col.classList.remove("over"));
+      col.addEventListener("drop", (e) => {
+        e.preventDefault();
+        col.classList.remove("over");
+        const c = crm().contacts.find((x) => x.id === e.dataTransfer.getData("text/plain"));
+        if (c) setStage(c, st.id);
+      });
+      return col;
+    }),
+  );
+}
+
+function renderLeads() {
+  const q = $("leadSearch").value.trim().toLowerCase();
+  const sf = $("leadStage").value;
+  const today = dayKey();
+  const rows = crm()
+    .contacts.filter((c) => (!sf || c.stage === sf) && (!q || [c.name, c.email, c.phone, c.source, c.notes].join(" ").toLowerCase().includes(q)))
+    .sort((a, b) => (b.created || 0) - (a.created || 0));
+  $("leadEmpty").hidden = crm().contacts.length > 0;
+  $("leadBody").replaceChildren(
+    ...rows.map((c) =>
+      el(
+        "tr",
+        { class: "clickable", onclick: () => openLead(c) },
+        el("td", {}, el("strong", {}, c.name)),
+        el("td", {}, c.email || "", c.email && c.phone ? el("br") : null, c.phone ? el("span", { class: "muted" }, c.phone) : null),
+        el("td", {}, c.source || ""),
+        el("td", {}, el("span", { class: `pill ${c.stage}` }, stageById[c.stage]?.name || c.stage)),
+        el("td", {}, c.value ? money(c.value) : ""),
+        el("td", { class: c.followUp && isOpen(c) && c.followUp < today ? "late" : "" }, c.followUp || ""),
+        el("td", {}, c.consent ? "✓" : ""),
+      ),
+    ),
+  );
+}
+
+function openLead(c) {
+  editingLead = c || null;
+  $("leadDlgTitle").textContent = c ? c.name : "New lead";
+  $("lName").value = c?.name || "";
+  $("lPhone").value = c?.phone || "";
+  $("lEmail").value = c?.email || "";
+  $("lStageSel").value = c?.stage || "new";
+  $("lValue").value = c?.value || "";
+  $("lSource").value = c?.source || "";
+  $("lFollow").value = c?.followUp || "";
+  $("lConsent").checked = !!c?.consent;
+  $("lNotes").value = c?.notes || "";
+  $("lDelete").hidden = !c;
+  $("lEmailBtn").hidden = !c?.email;
+  $("leadDlg").returnValue = "";
+  $("leadDlg").showModal();
+}
+
+function saveLeadFromDialog() {
+  const data = {
+    name: $("lName").value.trim(),
+    phone: $("lPhone").value.trim(),
+    email: $("lEmail").value.trim(),
+    stage: $("lStageSel").value,
+    value: $("lValue").value ? Number($("lValue").value) : "",
+    source: $("lSource").value.trim(),
+    followUp: $("lFollow").value,
+    consent: $("lConsent").checked,
+    notes: $("lNotes").value.trim(),
+  };
+  if (!data.name) return;
+  if (editingLead) {
+    Object.assign(editingLead, data);
+    if (stageById[data.stage].won && !editingLead.signed) editingLead.signed = dayKey();
+  } else {
+    crm().contacts.push({ id: uid(), created: Date.now(), signed: stageById[data.stage].won ? dayKey() : "", ...data });
+  }
+  save();
+  renderCrm();
+  toast(`Saved ${data.name}`);
+}
+
+function renderSales() {
+  const all = crm().contacts;
+  const won = all.filter((c) => stageById[c.stage]?.won);
+  const open = all.filter(isOpen);
+  const lost = all.filter((c) => c.stage === "lost");
+  const month = dayKey().slice(0, 7);
+  const year = dayKey().slice(0, 4);
+  const sum = (a) => a.reduce((t, c) => t + Number(c.value || 0), 0);
+  const thisMonth = won.filter((c) => (c.signed || "").startsWith(month));
+  const thisYear = won.filter((c) => (c.signed || "").startsWith(year));
+  const decided = won.length + lost.length;
+  const tiles = [
+    [money(sum(thisMonth)), `Sales this month · ${thisMonth.length} client${thisMonth.length === 1 ? "" : "s"}`],
+    [money(sum(thisYear)), `Sales this year · ${thisYear.length} client${thisYear.length === 1 ? "" : "s"}`],
+    [money(sum(open)), `Open pipeline · ${open.length} lead${open.length === 1 ? "" : "s"}`],
+    [decided ? `${Math.round((won.length / decided) * 100)}%` : "—", "Close rate (signed vs. lost)"],
+  ];
+  $("salesStats").replaceChildren(
+    ...tiles.map(([n, l]) => el("div", { class: "card tile" }, el("div", { class: "stat-num" }, n), el("div", { class: "muted small" }, l))),
+  );
+  const rows = [...won].sort((a, b) => (b.signed || "").localeCompare(a.signed || ""));
+  $("salesEmpty").hidden = rows.length > 0;
+  $("salesBody").replaceChildren(
+    ...rows.map((c) =>
+      el(
+        "tr",
+        { class: "clickable", onclick: () => openLead(c) },
+        el("td", {}, el("strong", {}, c.name)),
+        el("td", {}, c.signed ? fmtDate(`${c.signed}T12:00`) : ""),
+        el("td", {}, el("span", { class: `pill ${c.stage}` }, stageById[c.stage].name)),
+        el("td", {}, c.value ? money(c.value) : ""),
+      ),
+    ),
+  );
+}
+
+// Email marketing
+function audience() {
+  const a = $("cAudience").value || "all";
+  return crm().contacts.filter((c) => c.consent && c.email && (a === "all" || c.stage === a));
+}
+const mergeText = (t, c) => t.replaceAll("{first_name}", firstName(c?.name)).replaceAll("{name}", c?.name || "there");
+
+function defaultFooter() {
+  return `—\nDispute Hub Blue\n${state.settings.address || "[Add your business mailing address in Settings]"}\nDon't want these emails? Reply UNSUBSCRIBE and we'll take you off the list.`;
+}
+
+function updateCount() {
+  const a = $("cAudience").value || "all";
+  const inGroup = crm().contacts.filter((c) => c.email && (a === "all" || c.stage === a)).length;
+  const n = audience().length;
+  $("cCount").textContent = `${n} recipient${n === 1 ? "" : "s"} who opted in${inGroup > n ? ` · ${inGroup - n} without opt-in left out` : ""}`;
+}
+
+function renderEmail() {
+  const inboxes = inboxesFor("dhb");
+  const fromSel = $("cFrom");
+  if (fromSel.options.length !== inboxes.length) {
+    const keep = fromSel.value;
+    fromSel.replaceChildren(...inboxes.map((e) => el("option", { value: e }, e)));
+    if (inboxes.includes(keep)) fromSel.value = keep;
+  }
+  if (!$("cFooter").value) $("cFooter").value = defaultFooter();
+  updateCount();
+  renderCampaigns();
+}
+
+function renderCampaigns() {
+  const list = crm().campaigns;
+  $("campaignEmpty").hidden = list.length > 0;
+  $("campaignList").replaceChildren(
+    ...list.map((c) =>
+      el(
+        "li",
+        {},
+        el("span", { class: "url" }, el("strong", {}, c.name), el("br"), el("small", { class: "muted" }, `${c.sent.length} sent · updated ${fmtDate(c.updated)}`)),
+        el("button", { class: "link-btn", type: "button", onclick: () => loadCampaign(c) }, "Open"),
+        el("button", {
+          class: "x",
+          type: "button",
+          title: "Delete campaign",
+          onclick: () => {
+            if (!confirm(`Delete the campaign “${c.name}”?`)) return;
+            crm().campaigns = list.filter((x) => x !== c);
+            if (currentCampaign === c.id) loadCampaign(null);
+            save();
+            renderCampaigns();
+          },
+        }, "✕"),
+      ),
+    ),
+  );
+}
+
+function loadCampaign(c) {
+  currentCampaign = c?.id || null;
+  $("cTitle").textContent = c ? c.name : "New campaign";
+  $("cName").value = c?.name || "";
+  if (c?.from) $("cFrom").value = c.from;
+  $("cAudience").value = c?.audience || "all";
+  $("cSubject").value = c?.subject || "";
+  $("cBody").value = c?.body || "";
+  $("cFooter").value = c?.footer || defaultFooter();
+  $("cDraftPrompt").value = "";
+  $("sendList").replaceChildren();
+  updateCount();
+}
+
+function saveCampaign(quiet) {
+  let c = crm().campaigns.find((x) => x.id === currentCampaign);
+  if (!c) {
+    c = { id: uid(), created: Date.now(), sent: [] };
+    crm().campaigns.unshift(c);
+    currentCampaign = c.id;
+  }
+  Object.assign(c, {
+    name: $("cName").value.trim() || $("cSubject").value.trim() || "Untitled campaign",
+    from: $("cFrom").value,
+    audience: $("cAudience").value,
+    subject: $("cSubject").value,
+    body: $("cBody").value,
+    footer: $("cFooter").value,
+    updated: Date.now(),
+  });
+  $("cTitle").textContent = c.name;
+  save();
+  renderCampaigns();
+  if (!quiet) toast("Campaign saved");
+  return c;
+}
+
+function prepareSend() {
+  if (!$("cSubject").value.trim() || !$("cBody").value.trim()) return toast("Add a subject and message first");
+  const list = audience();
+  if (!list.length) return toast("No one in this group has opted in to emails yet");
+  const camp = saveCampaign(true);
+  $("sendList").replaceChildren(
+    el("li", { class: "muted small" }, "Click each person to open their personalized email. Check it, then press Send in your email."),
+    ...list.map((c) => {
+      const done = camp.sent.includes(c.id);
+      const btn = el("button", { class: "btn ghost", type: "button" }, done ? "Opened ✓" : "Open email");
+      const li = el("li", { class: done ? "done" : "" }, el("span", {}, `${c.name} · ${c.email}`), btn);
+      btn.onclick = () => {
+        window.open(composeUrl(camp.from, c.email, mergeText(camp.subject, c), `${mergeText(camp.body, c)}\n\n${camp.footer}`), "_blank", "noopener");
+        if (!camp.sent.includes(c.id)) camp.sent.push(c.id);
+        save();
+        li.classList.add("done");
+        btn.textContent = "Opened ✓";
+        renderCampaigns();
+      };
+      return li;
+    }),
+  );
+}
+
+async function draftCampaign() {
+  const about = $("cDraftPrompt").value.trim();
+  if (!about) return toast("Tell Raven what the email is about first");
+  if (!state.settings.apiKey) return toast("Add your Anthropic API key in Settings to use Raven");
+  const btn = $("cDraftBtn");
+  btn.disabled = true;
+  btn.textContent = "Drafting…";
+  try {
+    const system = [
+      "You write marketing emails for Dispute Hub Blue, a credit repair business.",
+      "Follow the Credit Repair Organizations Act and FTC rules: never promise to remove accurate negative information, never guarantee a credit score increase or a timeline, never suggest a new credit identity or disputing accurate items.",
+      "Warm, clear and short (under 180 words), with one clear call to action. Greet the reader with {first_name}.",
+      "Do not write a footer, signature address or unsubscribe line; those are added automatically.",
+      "Reply in exactly this format:\nSUBJECT: <subject line>\n\n<email body>",
+    ].join("\n");
+    const text = await askClaude(system, [{ role: "user", content: about }]);
+    if (!text) return toast("Raven couldn't draft that one. Try rewording it.");
+    const m = text.match(/^\s*SUBJECT:\s*(.+)\n+([\s\S]*)$/i);
+    if (m) $("cSubject").value = m[1].trim();
+    $("cBody").value = (m ? m[2] : text).trim();
+    if (!$("cName").value) $("cName").value = about.slice(0, 50);
+    toast("Draft ready. Read it over before sending.");
+  } catch (err) {
+    toast(errorMessage(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ Draft with Raven";
+  }
+}
+
+function importLeads(text) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) return toast("That file has no rows to import");
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (...names) => head.findIndex((h) => names.includes(h));
+  const ix = {
+    name: col("name", "full name", "fullname", "client", "contact"),
+    first: col("first name", "first_name", "firstname"),
+    last: col("last name", "last_name", "lastname"),
+    email: col("email", "email address", "e-mail"),
+    phone: col("phone", "phone number", "mobile", "cell"),
+    source: col("source", "lead source"),
+    stage: col("stage", "status"),
+    value: col("value", "deal value", "amount", "price"),
+    notes: col("notes", "note"),
+    consent: col("opt-in", "opt in", "optin", "consent", "emails ok", "marketing"),
+  };
+  const get = (r, k) => (ix[k] >= 0 ? (r[ix[k]] || "").trim() : "");
+  const existing = new Set(crm().contacts.map((c) => (c.email || "").toLowerCase()).filter(Boolean));
+  let added = 0, skipped = 0;
+  for (const r of rows.slice(1)) {
+    const name = get(r, "name") || `${get(r, "first")} ${get(r, "last")}`.trim();
+    const email = get(r, "email");
+    if (!name && !email) continue;
+    if (email && existing.has(email.toLowerCase())) { skipped++; continue; }
+    const st = get(r, "stage").toLowerCase();
+    const stage = STAGES.find((s) => s.id === st || s.name.toLowerCase() === st)?.id || "new";
+    crm().contacts.push({
+      id: uid(), created: Date.now(), name: name || email, email, phone: get(r, "phone"), source: get(r, "source"),
+      stage, value: Number(get(r, "value").replace(/[^0-9.]/g, "")) || "", followUp: "", notes: get(r, "notes"),
+      consent: /^(y|yes|true|1|x)$/i.test(get(r, "consent")), signed: stageById[stage].won ? dayKey() : "",
+    });
+    if (email) existing.add(email.toLowerCase());
+    added++;
+  }
+  save();
+  renderCrm();
+  toast(`Imported ${added} lead${added === 1 ? "" : "s"}${skipped ? ` · ${skipped} already in your list` : ""}`);
+}
+
+function bindCrm() {
+  const stageOpts = () => STAGES.map((s) => el("option", { value: s.id }, s.name));
+  $("lStageSel").replaceChildren(...stageOpts());
+  $("leadStage").append(...stageOpts());
+  $("cAudience").replaceChildren(el("option", { value: "all" }, "Everyone who opted in"), ...STAGES.map((s) => el("option", { value: s.id }, `Opted in · ${s.name}`)));
+
+  document.querySelectorAll("#crmTabs [data-crm]").forEach(
+    (b) => (b.onclick = () => {
+      crmView = b.dataset.crm;
+      renderCrm();
+    }),
+  );
+  $("newLead").onclick = () => openLead(null);
+  $("leadDlg").addEventListener("close", () => {
+    if ($("leadDlg").returnValue === "save") saveLeadFromDialog();
+  });
+  $("lDelete").onclick = () => {
+    if (!editingLead || !confirm(`Delete ${editingLead.name}?`)) return;
+    crm().contacts = crm().contacts.filter((c) => c !== editingLead);
+    save();
+    $("leadDlg").close("deleted");
+    renderCrm();
+    toast("Lead deleted");
+  };
+  $("lEmailBtn").onclick = () => {
+    const to = $("lEmail").value.trim();
+    if (to) window.open(composeUrl(inboxesFor("dhb")[0], to, "", `Hi ${firstName($("lName").value)},\n\n`), "_blank", "noopener");
+  };
+  $("leadSearch").oninput = renderLeads;
+  $("leadStage").onchange = renderLeads;
+  $("leadCsv").onclick = () => {
+    const rows = [["Name", "Email", "Phone", "Source", "Stage", "Value", "Follow-up", "Opt-in", "Signed", "Notes"]];
+    crm().contacts.forEach((c) =>
+      rows.push([c.name, c.email, c.phone, c.source, stageById[c.stage]?.name, c.value, c.followUp, c.consent ? "yes" : "no", c.signed, c.notes]),
+    );
+    download(`dispute-hub-blue-leads-${dayKey()}.csv`, toCsv(rows), "text/csv");
+  };
+  $("leadImport").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (f) importLeads(await f.text());
+    e.target.value = "";
+  };
+
+  $("cAudience").onchange = updateCount;
+  $("cNew").onclick = () => loadCampaign(null);
+  $("cSave").onclick = () => saveCampaign(false);
+  $("cPrepare").onclick = prepareSend;
+  $("cDraftBtn").onclick = draftCampaign;
+  $("cBcc").onclick = async () => {
+    const emails = audience().map((c) => c.email);
+    if (!emails.length) return toast("No one in this group has opted in yet");
+    try {
+      await navigator.clipboard.writeText(emails.join(", "));
+      toast(`Copied ${emails.length} address${emails.length === 1 ? "" : "es"}. Paste them into BCC.`);
+    } catch {
+      prompt("Copy these addresses:", emails.join(", "));
+    }
+  };
+  $("cExport").onclick = () => {
+    const rows = [["Email", "First name", "Full name", "Stage"]];
+    audience().forEach((c) => rows.push([c.email, firstName(c.name), c.name, stageById[c.stage]?.name]));
+    download(`email-list-${dayKey()}.csv`, toCsv(rows), "text/csv");
+  };
 }
 
 function switchWs(id) {
@@ -473,6 +979,17 @@ function buildSystem() {
     `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}, local time ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`,
     `Time clocked in this workspace today: ${fmtHM(sessionsFor(w.id, startOfDay()).total)}; this week: ${fmtHM(sessionsFor(w.id, startOfWeek()).total)}. ${r ? `Currently clocked in to ${wsById[r.ws].name}.` : "Not clocked in."}`,
   ];
+  const inboxes = inboxesFor(w.id);
+  if (inboxes.length) lines.push(`Email address${inboxes.length > 1 ? "es" : ""} for this workspace: ${inboxes.join(", ")}.`);
+  if (w.crm && crm().contacts.length) {
+    const cs = crm().contacts;
+    const counts = STAGES.map((s) => `${s.name}: ${cs.filter((c) => c.stage === s.id).length}`).join(", ");
+    const due = cs
+      .filter((c) => isOpen(c) && c.followUp && c.followUp <= dayKey())
+      .map((c) => `- ${c.name} (${stageById[c.stage].name}, follow-up ${c.followUp})${c.notes ? `: ${c.notes.slice(0, 200)}` : ""}`);
+    lines.push(`CRM pipeline: ${counts}.`);
+    lines.push(due.length ? `Follow-ups due today or overdue:\n${due.join("\n")}` : "No CRM follow-ups are due today.");
+  }
   const open = d.tasks.filter((t) => !t.done).map((t) => `- ${t.text}`);
   if (open.length) lines.push(`Open tasks:\n${open.join("\n")}`);
   if (d.notes.trim()) lines.push(`Workspace notes:\n${d.notes.trim().slice(0, 4000)}`);
@@ -489,6 +1006,29 @@ function buildSystem() {
   }
   lines.push("Be concise, practical and kind. Use plain text with short lists where helpful (no markdown headings). You cannot click links or send emails yourself; draft the text for the user to send.");
   return lines.join("\n\n");
+}
+
+// Returns the reply text, or null if Claude declined the request.
+async function askClaude(system, messages) {
+  const client = await getClient();
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: "low" },
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system,
+    messages,
+  });
+  if (response.stop_reason === "refusal") return null;
+  return response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+}
+
+function errorMessage(err) {
+  const status = err?.status;
+  if (status === 401) return "That API key was rejected. Check it in Settings.";
+  if (status === 429) return "Rate limited — wait a moment and try again.";
+  return `Couldn't reach Raven: ${err?.message || err}`;
 }
 
 let sending = false;
@@ -514,34 +1054,15 @@ async function sendChat(text) {
   $("chat").scrollTop = $("chat").scrollHeight;
 
   try {
-    const client = await getClient();
-    const response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 16000,
-      output_config: { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: buildSystem(),
-      messages: chat.slice(-40).map((m) => ({ role: m.role, content: m.content })),
-    });
-    let reply;
-    if (response.stop_reason === "refusal") {
-      reply = "I can't help with that one. Could you rephrase or ask something else?";
-    } else {
-      reply = response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim() || "(no reply)";
-    }
+    const answer = await askClaude(buildSystem(), chat.slice(-40).map((m) => ({ role: m.role, content: m.content })));
+    const reply = answer === null ? "I can't help with that one. Could you rephrase or ask something else?" : answer || "(no reply)";
     state.workspaces[wsId].chat.push({ role: "assistant", content: reply });
     save();
   } catch (err) {
     chat.pop(); // let the user retry the same message
     save();
-    const status = err?.status;
-    const msg =
-      status === 401 ? "That API key was rejected. Check it in Settings."
-      : status === 429 ? "Rate limited — wait a moment and try again."
-      : `Couldn't reach Raven: ${err?.message || err}`;
     $("chatInput").value = text;
-    toast(msg);
+    toast(errorMessage(err));
   } finally {
     sending = false;
     $("chatSend").disabled = false;
@@ -559,11 +1080,7 @@ function bind() {
   $("clockBtn").onclick = clockToggle;
 
   // tabs
-  const showTab = (name) => {
-    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
-    if (name === "assistant") $("chatInput").focus();
-  };
+  bindCrm();
   document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   document.querySelectorAll("[data-goto]").forEach((b) => (b.onclick = () => showTab(b.dataset.goto)));
 
@@ -669,6 +1186,10 @@ function bind() {
     $("sKey").value = state.settings.apiKey;
     $("sSteps").value = state.settings.stepGoal;
     $("sSleep").value = state.settings.sleepGoal;
+    $("sPersonalEmail").value = state.settings.personalEmail;
+    $("sMail").value = state.settings.mailProvider;
+    $("sAddress").value = state.settings.address;
+    $("settings").returnValue = "";
     $("settings").showModal();
   };
   $("settings").addEventListener("close", () => {
@@ -677,6 +1198,11 @@ function bind() {
     state.settings.apiKey = $("sKey").value.trim();
     state.settings.stepGoal = Number($("sSteps").value) || 8000;
     state.settings.sleepGoal = Number($("sSleep").value) || 8;
+    state.settings.personalEmail = $("sPersonalEmail").value.trim();
+    state.settings.mailProvider = $("sMail").value;
+    const oldFooter = defaultFooter();
+    state.settings.address = $("sAddress").value.trim();
+    if ($("cFooter").value === oldFooter) $("cFooter").value = defaultFooter();
     save();
     renderAll();
     toast("Settings saved");
