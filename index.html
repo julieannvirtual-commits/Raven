@@ -55,6 +55,7 @@
         <button data-tab="crm" id="crmTabBtn" hidden>CRM</button>
         <button data-tab="assistant">Ask Raven</button>
         <button data-tab="time">Time log</button>
+        <button data-tab="files">Files</button>
         <button data-tab="tools">Tools &amp; links</button>
       </div>
 
@@ -263,6 +264,40 @@
         </div>
       </section>
 
+      <!-- Files: documents & media, per workspace -->
+      <section class="tab-panel" id="tab-files">
+        <div class="subtabs" id="fileTabs">
+          <button data-kind="doc" class="active">📄 Documents</button>
+          <button data-kind="media">🖼️ Media</button>
+          <span class="push-right muted small" id="storageInfo"></span>
+        </div>
+        <div class="card" id="filesCard">
+          <div class="card-head">
+            <h2 id="filesTitle">Documents</h2>
+            <div class="row-gap">
+              <input type="search" id="fileSearch" placeholder="Search…" class="w-auto" />
+              <select id="fileFolder"><option value="">All folders</option></select>
+              <select id="fileSort">
+                <option value="new">Newest first</option>
+                <option value="name">Name A–Z</option>
+                <option value="size">Largest first</option>
+              </select>
+              <button class="btn ghost" id="fileZip" type="button">Download all</button>
+              <label class="btn accent file-btn">+ Upload<input type="file" id="fileInput" multiple hidden /></label>
+            </div>
+          </div>
+          <div class="dropzone" id="dropzone">
+            <span id="dropText">Drag files here or click <strong>+ Upload</strong>.</span>
+            <label class="upload-folder">Save into folder
+              <input id="uploadFolder" list="folderList" placeholder="No folder" />
+            </label>
+          </div>
+          <datalist id="folderList"></datalist>
+          <div id="fileList"></div>
+          <p class="muted" id="fileEmpty" hidden></p>
+        </div>
+      </section>
+
       <!-- Tools -->
       <section class="tab-panel" id="tab-tools">
         <div class="card">
@@ -310,6 +345,7 @@
         <button class="btn ghost" type="button" id="exportJson">Back up data</button>
         <label class="btn ghost file-btn">Restore backup<input type="file" id="importJson" accept="application/json" hidden /></label>
       </div>
+      <p class="muted small">Backups don't include your files. To keep copies of those, use <strong>Download all</strong> in each workspace's Files tab.</p>
       <div class="dialog-actions">
         <button class="btn ghost" value="cancel">Cancel</button>
         <button class="btn accent" id="saveSettings" value="save">Save</button>
@@ -348,6 +384,25 @@
         <button class="btn accent" value="save">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- File preview dialog -->
+  <dialog id="fileDlg">
+    <div class="dialog-body">
+      <div class="card-head">
+        <h2 id="fdName"></h2>
+        <button class="x" id="fdClose" type="button" title="Close">✕</button>
+      </div>
+      <div id="fdView" class="file-view"></div>
+      <p class="muted small" id="fdMeta"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost danger" id="fdDelete" type="button">Delete</button>
+        <button class="btn ghost" id="fdRename" type="button">Rename</button>
+        <button class="btn ghost" id="fdMove" type="button">Move to folder</button>
+        <span class="push-right"></span>
+        <button class="btn accent" id="fdDownload" type="button">Download</button>
+      </div>
+    </div>
   </dialog>
 
   <div class="toast" id="toast"></div>

@@ -22,6 +22,11 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
   - **Sales**: totals this month and this year, open pipeline value, close rate, and a list of signed clients.
   - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it, then open a personalized email for each person in your inbox, copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
 - **Email shortcuts**: each workspace shows its inbox on the dashboard. Choose Gmail, Outlook or your computer's mail app in Settings. Your personal email is entered in Settings so it isn't stored in the code.
+- **Files in every workspace**, with two sections:
+  - **Documents**: PDFs, Word files, spreadsheets, scans. Shown as a list.
+  - **Media**: photos, videos and audio. Shown as a picture grid.
+  - Drag and drop to upload, sort into folders (in Dispute Hub Blue, your client names are suggested as folders), search, preview, rename, move, and **Download all** as a zip.
+  - Files are stored in this browser's IndexedDB and are not in the Settings backup. Use **Download all** to keep copies.
 - **Tools & links**: add, edit or remove the tools you use for each workspace
 - **Ask Raven**: a chat that knows which workspace you're in and sees your open tasks, notes, hours and (in Personal) your habits
 
@@ -33,4 +38,4 @@ To turn Raven on, open **⚙ Settings** and paste an Anthropic API key from cons
 
 ## Your data
 
-Everything is saved in your browser's local storage. Use **Settings → Back up data** to download a backup (it never includes your API key), and **Restore backup** to load it on another device.
+Everything is saved in your browser's local storage. Use **Settings → Back up data** to download a backup (it never includes your API key or your files), and **Restore backup** to load it on another device.

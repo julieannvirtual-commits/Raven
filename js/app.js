@@ -1,4 +1,5 @@
-// Raven — personal AI assistant portal. All data lives in this browser (localStorage).
+// Raven — personal AI assistant portal. All data lives in this browser (localStorage + IndexedDB for files).
+import { initFiles, refresh as refreshFiles } from "./files.js";
 
 const STORE_KEY = "raven.v1";
 const MODEL = "claude-opus-5-5";
@@ -458,6 +459,7 @@ function renderAll() {
   renderLog();
   renderChat();
   renderCrm();
+  refreshFiles();
   $("notes").value = curData().notes;
   tick();
 }
@@ -1238,6 +1240,14 @@ function download(name, text, type) {
   a.remove();
 }
 
+initFiles({
+  getWs: () => state.active,
+  wsName: () => cur().name,
+  el,
+  toast,
+  // in Dispute Hub Blue, suggest client names as folders
+  folderSuggestions: () => (cur().crm ? crm().contacts.map((c) => c.name) : []),
+});
 bind();
 renderAll();
 setInterval(tick, 1000);
