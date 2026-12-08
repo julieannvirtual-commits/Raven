@@ -73,14 +73,19 @@ const WORKSPACES = [
     colors: { a: "#7a1e3a", b: "#0d0d0d", ink: "#f7f1e3", btnInk: "#f7f1e3", end: "#0d0d0d" },
     inboxes: [],
     context:
-      "This is the Pennstate LLC workspace, one of the user's businesses. Help with emails, planning, task tracking, client follow-ups and business admin. Keep a professional tone. Ask for details rather than assuming what the business does.",
+      "This is the Pennstate LLC workspace. Pennstate LLC is a credit repair business, separate from Dispute Hub Blue: never mix their clients, numbers or tools. It has a PH dispute team (processors who post an END OF THE DAY table in the Slack channel #ph-ph-dispute-team-ph-ph) and customer support credit coaches (who post EODs in the Slack conversation V2 Credit Coaches Dept). Dispute work is done in DisputeFox and the company's own system, Dispute Engine. The CRM is GHL (Go High Level), including the Data Command Center and the Customer Support opportunities pipeline. The Team Reports link shows the previous workday's EODs and the weekly totals live from Slack. Help with team follow-ups, reading EOD numbers the user pastes in, client issue patterns (POA, ID, SSC, CM billing), and business admin. Keep a professional tone.",
     suggestions: [
+      "Summarize the EOD I paste in and flag issues",
+      "Draft a message to the dispute team about missing POAs",
+      "Write a weekly update for the coaches",
       "What should I prioritize today?",
-      "Turn my notes into a task list",
-      "Draft a professional follow-up email",
-      "Help me plan this week",
     ],
     links: [
+      { icon: "📊", label: "Team Reports (EODs)", url: "https://claude.ai/artifact/7tksA8wUuweZdBgUe3sHb6" },
+      { icon: "🧭", label: "GHL Data Command Center", url: "https://app.reconnectedrevenue.com/v2/location/ISiUf5ux0jlGHX59BEu0/custom-menu-link/3044659a-ac62-4bd6-93a8-8cfb5cd3f14a" },
+      { icon: "🎯", label: "GHL Opportunities (Customer Support)", url: "https://app.reconnectedrevenue.com/v2/location/ISiUf5ux0jlGHX59BEu0/opportunities" },
+      { icon: "💬", label: "Slack: Dispute team", url: "https://app.slack.com/client/T02L4QHLRGT/C0CEA659ZCL" },
+      { icon: "💬", label: "Slack: V2 Credit Coaches Dept", url: "https://app.slack.com/client/T02L4QHLRGT/C0CQG4GTHHA" },
       { icon: "📅", label: "Google Calendar", url: "https://calendar.google.com/" },
       { icon: "📁", label: "Google Drive", url: "https://drive.google.com/" },
     ],
@@ -118,6 +123,14 @@ function load() {
     // the inbox is now shown automatically, so drop the old placeholder link
     const cqc = s.workspaces.cqc;
     cqc.links = (cqc.links || []).filter((l) => !(l.label === "Work email" && l.url === "https://mail.google.com/"));
+    // one-time: add the Pennstate team links to workspaces saved before they existed
+    s.migrations ||= [];
+    if (!s.migrations.includes("pennstate-links-1")) {
+      const ps = s.workspaces.pennstate;
+      const have = new Set((ps.links ||= []).map((l) => l.url));
+      ps.links.unshift(...wsById.pennstate.links.filter((l) => !have.has(l.url)).map((l) => ({ ...l })));
+      s.migrations.push("pennstate-links-1");
+    }
     return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm } };
   } catch {
     return defaultState();
