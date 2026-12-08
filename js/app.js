@@ -10,6 +10,7 @@ const WORKSPACES = [
     name: "Personal",
     sub: "Bible · Exercise · Sleep · Reading",
     colors: { a: "#f4f4f2", b: "#8a8d91", ink: "#2b2d31" },
+    badge: { avatar: true },
     habits: true,
     context:
       "This is the user's Personal workspace. They track a daily rhythm: Bible reading and devotion, exercise and steps, sleep, and reading one chapter of a book a day. Be warm and encouraging; faith is important to them.",
@@ -30,6 +31,7 @@ const WORKSPACES = [
     name: "Dispute Hub Blue",
     sub: "Credit repair",
     colors: { a: "#1e5bd8", b: "#bcd5ff", ink: "#ffffff" },
+    badge: { text: "D", bg: "#14213d", fg: "#f7f1e3" },
     inboxes: ["team@frontervirtual.com", "disputehubblue@frontervirtual.com"],
     crm: true,
     context:
@@ -53,6 +55,7 @@ const WORKSPACES = [
     name: "CantquitChris",
     sub: "with Chris Townsend",
     colors: { a: "#0e0e0e", b: "#d4af37", ink: "#d4af37" },
+    badge: { text: "CQC", bg: "#14213d", fg: "#f7f1e3" },
     inboxes: ["admin@cantquitchris.com"],
     context:
       "This is the CantquitChris workspace, where the user works with Chris Townsend. Help with emails, scheduling, task tracking and anything related to Chris's system. Keep a professional, polished tone.",
@@ -69,8 +72,9 @@ const WORKSPACES = [
   {
     id: "pennstate",
     name: "Pennstate LLC",
-    sub: "Business",
+    sub: "Credit repair",
     colors: { a: "#7a1e3a", b: "#0d0d0d", ink: "#f7f1e3", btnInk: "#f7f1e3", end: "#0d0d0d" },
+    badge: { text: "PS", bg: "#7a1e3a", fg: "#f7f1e3" },
     inboxes: [],
     context:
       "This is the Pennstate LLC workspace. Pennstate LLC is a credit repair business, separate from Dispute Hub Blue: never mix their clients, numbers or tools. It has a PH dispute team (processors who post an END OF THE DAY table in the Slack channel #ph-ph-dispute-team-ph-ph) and customer support credit coaches (who post EODs in the Slack conversation V2 Credit Coaches Dept). Dispute work is done in DisputeFox and the company's own system, Dispute Engine. The CRM is GHL (Go High Level), including the Data Command Center and the Customer Support opportunities pipeline. The Team Reports link shows the previous workday's EODs and the weekly totals live from Slack. Help with team follow-ups, reading EOD numbers the user pastes in, client issue patterns (POA, ID, SSC, CM billing), and business admin. Keep a professional tone.",
@@ -242,6 +246,34 @@ function applyTheme() {
   $("themeBtn").textContent = state.settings.theme === "day" ? "🌙 Night mode" : "☀️ Day mode";
 }
 
+// Woman with glasses, drawn in the Personal workspace's white and gray.
+const AVATAR_SVG = `<svg viewBox="0 0 40 40" aria-hidden="true">
+  <rect width="40" height="40" fill="#e4e5e7"/>
+  <path d="M8 40c1-8 6-12 12-12s11 4 12 12z" fill="#8a8d91"/>
+  <path d="M10 22c-1-9 3-15 10-15s11 6 10 15c-1 4-2 7-3 9H13c-1-2-2-5-3-9z" fill="#3b2f2a"/>
+  <rect x="17" y="24" width="6" height="6" fill="#e8c4a8"/>
+  <ellipse cx="20" cy="19" rx="7" ry="8" fill="#f1d3bb"/>
+  <path d="M13 17c1-5 4-7 7-7s6 2 7 7c-3-2-6-3-9-3-2 0-4 1-5 3z" fill="#3b2f2a"/>
+  <g fill="none" stroke="#2b2d31" stroke-width="1.2">
+    <circle cx="16.8" cy="19.5" r="2.6"/><circle cx="23.2" cy="19.5" r="2.6"/>
+    <path d="M19.4 19.3h1.2M14.2 19l-1.3-.6M25.8 19l1.3-.6"/>
+  </g>
+  <path d="M18.3 24.2q1.7 1.1 3.4 0" fill="none" stroke="#b5735a" stroke-width="1" stroke-linecap="round"/>
+</svg>`;
+
+function wsBadge(w) {
+  const b = w.badge || {};
+  if (b.avatar) {
+    const s = el("span", { class: "ws-badge ws-avatar" });
+    s.innerHTML = AVATAR_SVG; // fixed markup from this file, never user data
+    return s;
+  }
+  if (b.text) {
+    return el("span", { class: `ws-badge${b.text.length > 2 ? " small" : ""}`, style: { background: b.bg, color: b.fg } }, b.text);
+  }
+  return el("span", { class: "ws-swatch", style: { background: w.colors.a, borderColor: w.colors.b } });
+}
+
 function renderNav() {
   const nav = $("wsNav");
   nav.replaceChildren(
@@ -249,7 +281,7 @@ function renderNav() {
       el(
         "button",
         { class: `ws-item${w.id === state.active ? " active" : ""}`, onclick: () => switchWs(w.id) },
-        el("span", { class: "ws-swatch", style: { background: w.colors.a, borderColor: w.colors.b } }),
+        wsBadge(w),
         el("span", {}, w.name, el("small", {}, w.sub)),
         state.time.running?.ws === w.id ? el("span", { class: "ws-live", title: "Clocked in" }) : null,
       ),
