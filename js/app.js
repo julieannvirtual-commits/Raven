@@ -66,6 +66,25 @@ const WORKSPACES = [
       { icon: "🏆", label: "Chris's system", url: "https://example.com/" },
     ],
   },
+  {
+    id: "pennstate",
+    name: "Pennstate LLC",
+    sub: "Business",
+    colors: { a: "#1f4d3a", b: "#b9d6c2", ink: "#f7f1e3" },
+    inboxes: [],
+    context:
+      "This is the Pennstate LLC workspace, one of the user's businesses. Help with emails, planning, task tracking, client follow-ups and business admin. Keep a professional tone. Ask for details rather than assuming what the business does.",
+    suggestions: [
+      "What should I prioritize today?",
+      "Turn my notes into a task list",
+      "Draft a professional follow-up email",
+      "Help me plan this week",
+    ],
+    links: [
+      { icon: "📅", label: "Google Calendar", url: "https://calendar.google.com/" },
+      { icon: "📁", label: "Google Drive", url: "https://drive.google.com/" },
+    ],
+  },
 ];
 
 const wsById = Object.fromEntries(WORKSPACES.map((w) => [w.id, w]));
