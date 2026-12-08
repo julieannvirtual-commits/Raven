@@ -98,25 +98,24 @@ textarea { resize: vertical; }
 .brand-name { font-size: 1.35rem; font-weight: 700; color: var(--butter); }
 .brand-sub { font-size: 0.82rem; color: var(--side-muted); }
 .side-label { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7rem; color: var(--side-muted); margin-top: 10px; }
-.ws-nav { display: flex; flex-direction: column; gap: 6px; }
+.ws-nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .ws-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; border-radius: 12px; border: 1px solid transparent;
-  background: transparent; color: var(--side-text); text-align: left; cursor: pointer; font: inherit;
+  position: relative; display: grid; place-items: center;
+  padding: 4px; border-radius: 14px; border: 1px solid transparent;
+  background: transparent; color: var(--side-text); cursor: pointer; font: inherit;
 }
 .ws-item:hover { background: rgba(247, 241, 227, 0.07); }
 .ws-item.active { background: rgba(246, 226, 127, 0.12); border-color: rgba(246, 226, 127, 0.4); }
 .ws-swatch { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0; border: 2px solid; }
 .ws-badge {
-  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; overflow: hidden;
-  display: grid; place-items: center; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em;
+  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; overflow: hidden;
+  display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.02em;
   box-shadow: inset 0 0 0 1.5px rgba(247, 241, 227, 0.35);
 }
-.ws-badge.small { font-size: 0.68rem; letter-spacing: 0.04em; }
+.ws-badge.small { font-size: 0.8rem; letter-spacing: 0.04em; }
 .ws-avatar { border-radius: 50%; }
 .ws-avatar svg { width: 100%; height: 100%; display: block; }
-.ws-item small { display: block; color: var(--side-muted); font-size: 0.75rem; }
-.ws-live { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25); }
+.ws-live { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25); }
 .side-card { background: rgba(247, 241, 227, 0.06); border-radius: 12px; padding: 10px 12px; }
 .side-row { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 3px 0; color: var(--side-muted); }
 .side-row strong { color: var(--cream); font-weight: 600; }

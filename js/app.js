@@ -66,7 +66,7 @@ const WORKSPACES = [
       "What should I prioritize today?",
     ],
     links: [
-      { icon: "🏆", label: "Chris's system", url: "https://example.com/" },
+      { icon: "🏆", label: "Chris's system", url: "https://avisionofhome.com/dashboard" },
     ],
   },
   {
@@ -77,7 +77,7 @@ const WORKSPACES = [
     badge: { text: "PS", bg: "#7a1e3a", fg: "#f7f1e3" },
     inboxes: [],
     context:
-      "This is the Pennstate LLC workspace. Pennstate LLC is a credit repair business, separate from Dispute Hub Blue: never mix their clients, numbers or tools. It has a PH dispute team (processors who post an END OF THE DAY table in the Slack channel #ph-ph-dispute-team-ph-ph) and customer support credit coaches (who post EODs in the Slack conversation V2 Credit Coaches Dept). Dispute work is done in DisputeFox and the company's own system, Dispute Engine. The CRM is GHL (Go High Level), including the Data Command Center and the Customer Support opportunities pipeline. The Team Reports link shows the previous workday's EODs and the weekly totals live from Slack. Help with team follow-ups, reading EOD numbers the user pastes in, client issue patterns (POA, ID, SSC, CM billing), and business admin. Keep a professional tone.",
+      "This is the Pennstate LLC workspace. Pennstate LLC is a credit repair business, separate from Dispute Hub Blue: never mix their clients, numbers or tools. It has a PH dispute team (processors who post an END OF THE DAY table in the Slack channel #ph-ph-dispute-team-ph-ph) and customer support credit coaches (who post EODs in the Slack conversation V2 Credit Coaches Dept). Dispute work is done in DisputeFox and the company's own system, Dispute Engine. The CRM is GHL (Go High Level), including the Data Command Center and the Customer Support opportunities pipeline. The Team Reports link shows the previous workday's EOD summaries and the Weekly EOD Audit (week totals, daily summary, 0 deletions, week by week; target 15 completed per shift), live from Slack. The RG Pennstar Mastersheets is the team's Google Sheet. Help with team follow-ups, reading EOD numbers the user pastes in, client issue patterns (POA, ID, SSC, CM billing), and business admin. Keep a professional tone.",
     suggestions: [
       "Summarize the EOD I paste in and flag issues",
       "Draft a message to the dispute team about missing POAs",
@@ -85,7 +85,10 @@ const WORKSPACES = [
       "What should I prioritize today?",
     ],
     links: [
-      { icon: "📊", label: "Team Reports (EODs)", url: "https://claude.ai/artifact/7tksA8wUuweZdBgUe3sHb6" },
+      { icon: "📊", label: "Team Reports (EODs and weekly audit)", url: "https://claude.ai/artifact/7tksA8wUuweZdBgUe3sHb6" },
+      { icon: "🦊", label: "DisputeFox", url: "https://pulse.disputeprocess.com/jsp/client/login.jsp?previousURL=http://pulse.disputeprocess.com/jsp/admin/customer_dashboard.jsp&isStatus=false" },
+      { icon: "⚙️", label: "Dispute Engine", url: "https://app.pennstarconsulting.com/clients" },
+      { icon: "📗", label: "RG Pennstar Mastersheets", url: "https://docs.google.com/spreadsheets/d/1F9GYz7EQeZLUpOExowvc1lojYlFMl7Jwo6w_bZ1axWQ/edit?gid=0#gid=0" },
       { icon: "🧭", label: "GHL Data Command Center", url: "https://app.reconnectedrevenue.com/v2/location/ISiUf5ux0jlGHX59BEu0/custom-menu-link/3044659a-ac62-4bd6-93a8-8cfb5cd3f14a" },
       { icon: "🎯", label: "GHL Opportunities (Customer Support)", url: "https://app.reconnectedrevenue.com/v2/location/ISiUf5ux0jlGHX59BEu0/opportunities" },
       { icon: "💬", label: "Slack: Dispute team", url: "https://app.slack.com/client/T02L4QHLRGT/C0CEA659ZCL" },
@@ -134,6 +137,17 @@ function load() {
       const have = new Set((ps.links ||= []).map((l) => l.url));
       ps.links.unshift(...wsById.pennstate.links.filter((l) => !have.has(l.url)).map((l) => ({ ...l })));
       s.migrations.push("pennstate-links-1");
+    }
+    // one-time: DisputeFox, Dispute Engine, Mastersheets, and the real address for Chris's system
+    if (!s.migrations.includes("links-2")) {
+      const ps = s.workspaces.pennstate;
+      const have = new Set(ps.links.map((l) => l.url));
+      const add = wsById.pennstate.links.slice(1, 4).filter((l) => !have.has(l.url)).map((l) => ({ ...l }));
+      ps.links.splice(1, 0, ...add);
+      for (const l of s.workspaces.cqc.links || []) {
+        if (l.label === "Chris's system" && l.url === "https://example.com/") l.url = "https://avisionofhome.com/dashboard";
+      }
+      s.migrations.push("links-2");
     }
     return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm } };
   } catch {
@@ -280,9 +294,14 @@ function renderNav() {
     ...WORKSPACES.map((w) =>
       el(
         "button",
-        { class: `ws-item${w.id === state.active ? " active" : ""}`, onclick: () => switchWs(w.id) },
+        {
+          class: `ws-item${w.id === state.active ? " active" : ""}`,
+          onclick: () => switchWs(w.id),
+          title: w.name,
+          "aria-label": w.name,
+          "aria-current": w.id === state.active ? "page" : null,
+        },
         wsBadge(w),
-        el("span", {}, w.name, el("small", {}, w.sub)),
         state.time.running?.ws === w.id ? el("span", { class: "ws-live", title: "Clocked in" }) : null,
       ),
     ),

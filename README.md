@@ -8,8 +8,8 @@ An all-in-one portal for work and personal life. Switch between workspaces, cloc
 |---|---|---|
 | **Personal** | White & gray | Daily rhythm: Bible & devotion, exercise & steps, sleep, read 1 chapter (with a 7-day view) |
 | **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
-| **Pennstate LLC** | Burgundy & black | Credit repair business, kept separate from Dispute Hub Blue. Links to the **Team Reports** dashboard, GHL (Data Command Center and Customer Support opportunities) and the team's Slack channels |
-| **CantquitChris** (with Chris Townsend) | Black & gold | The admin@cantquitchris.com inbox and a link to Chris's system (set its address in **Tools & links**) |
+| **Pennstate LLC** | Burgundy & black | Credit repair business, kept separate from Dispute Hub Blue. Links to the **Team Reports** dashboard, DisputeFox, Dispute Engine, the RG Pennstar Mastersheets, GHL (Data Command Center and Customer Support opportunities) and the team's Slack channels |
+| **CantquitChris** (with Chris Townsend) | Black & gold | The admin@cantquitchris.com inbox and a link to Chris's system (avisionofhome.com dashboard) |
 
 Every workspace has its own tasks, notes, links, time log and Raven conversation.
 
@@ -29,7 +29,7 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
   - Drag and drop to upload, sort into folders (in Dispute Hub Blue, your client names are suggested as folders), search, preview, rename, move, and **Download all** as a zip.
   - Files are stored in this browser's IndexedDB and are not in the Settings backup. Use **Download all** to keep copies.
 - **Pennstate Team Reports**: a live dashboard on claude.ai that reads the team's EODs from Slack each time it opens:
-  - **Dispute team** (#ph-ph-dispute-team-ph-ph): the previous workday's scheduled and completed disputes, new clients, can't-process counts, client issues (docs/POA, CM billing, on hold, not due yet, 0 deletions), highlights and challenges, and weekly totals per processor.
+  - **Dispute team** (#ph-ph-dispute-team-ph-ph): the EOD summary for the previous workday per disputer, and the **Weekly EOD Audit** in the same layout as the audit workbooks: week totals per disputer and team, the daily summary (one row per EOD, target 15 completed per shift), clients flagged 0 deletions, and a week-by-week history that starts from the audited weeks of Nov 16, Nov 23 and Nov 30, 2026. Each client is sorted as processed, blocked (CS fix needed), ready / next shift, onboarding, on hold, not due yet, no outcome or other. Verified in DisputeFox / Dispute Engine stays a manual check.
   - **Customer support** (V2 Credit Coaches Dept): each coach's hours, reach outs, real conversations and talk time for the previous workday, their outcome counts, and weekly totals.
   - Open it from **Tools & links** in the Pennstate workspace. It uses your own Slack connection on claude.ai.
 - **Tools & links**: add, edit or remove the tools you use for each workspace
