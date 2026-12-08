@@ -257,7 +257,9 @@ function tick() {
 // ---------- Rendering ----------
 function applyTheme() {
   document.documentElement.dataset.theme = state.settings.theme;
-  $("themeBtn").textContent = state.settings.theme === "day" ? "🌙 Night mode" : "☀️ Day mode";
+  const day = state.settings.theme === "day";
+  $("themeBtn").replaceChildren(el("span", { "aria-hidden": "true" }, day ? "🌙" : "☀️"), el("span", { class: "btn-label" }, day ? " Night mode" : " Day mode"));
+  $("themeBtn").setAttribute("aria-label", day ? "Night mode" : "Day mode");
 }
 
 // Woman with glasses, drawn in the Personal workspace's white and gray.
@@ -1345,3 +1347,8 @@ setInterval(() => {
     renderAll();
   }
 }, 60000);
+
+// Installable on a phone's home screen, and opens offline (needs https or localhost)
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}

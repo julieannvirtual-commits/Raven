@@ -41,6 +41,15 @@ Open `index.html` through any static web server. You can also publish the folder
 
 To turn Raven on, open **⚙ Settings** and paste an Anthropic API key from console.anthropic.com. The key is stored only in your browser and is sent only to Anthropic. Use the app on your own devices.
 
+## On your phone
+
+Raven works on phones and installs to your home screen like an app. It has a compact top bar with your workspace badges, swipeable tabs, and it opens even without a connection. It needs to be on an https address first (GitHub Pages, Netlify or Cloudflare Pages all work):
+
+- **iPhone (Safari)**: open Raven, tap **Share**, then **Add to Home Screen**.
+- **Android (Chrome)**: open Raven, tap **⋮**, then **Install app** (or **Add to Home screen**).
+
+Your phone keeps its own copy of your data. To bring your desktop data over, use **Settings → Back up data** on the computer and **Restore backup** on the phone, then paste your API key in Settings on the phone.
+
 ## Your data
 
 Everything is saved in your browser's local storage. Use **Settings → Back up data** to download a backup (it never includes your API key or your files), and **Restore backup** to load it on another device.
