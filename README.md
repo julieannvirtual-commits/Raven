@@ -8,7 +8,7 @@ An all-in-one portal for work and personal life. Switch between workspaces, cloc
 |---|---|---|
 | **Personal** | White & gray | Daily rhythm: Bible & devotion, exercise & steps, sleep, read 1 chapter (with a 7-day view) |
 | **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
-| **Pennstate LLC** | Forest green & sage | Business workspace with tasks, notes, files, time tracking and links to Google Calendar and Drive |
+| **Pennstate LLC** | Burgundy & black | Business workspace with tasks, notes, files, time tracking and links to Google Calendar and Drive |
 | **CantquitChris** (with Chris Townsend) | Black & gold | The admin@cantquitchris.com inbox and a link to Chris's system (set its address in **Tools & links**) |
 
 Every workspace has its own tasks, notes, links, time log and Raven conversation.

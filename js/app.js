@@ -70,7 +70,7 @@ const WORKSPACES = [
     id: "pennstate",
     name: "Pennstate LLC",
     sub: "Business",
-    colors: { a: "#1f4d3a", b: "#b9d6c2", ink: "#f7f1e3" },
+    colors: { a: "#7a1e3a", b: "#0d0d0d", ink: "#f7f1e3", btnInk: "#f7f1e3", end: "#0d0d0d" },
     inboxes: [],
     context:
       "This is the Pennstate LLC workspace, one of the user's businesses. Help with emails, planning, task tracking, client follow-ups and business admin. Keep a professional tone. Ask for details rather than assuming what the business does.",
@@ -250,6 +250,9 @@ function renderBanner() {
   root.setProperty("--ws-a", w.colors.a);
   root.setProperty("--ws-b", w.colors.b);
   root.setProperty("--ws-ink", w.colors.ink);
+  root.setProperty("--ws-btn-ink", w.colors.btnInk || w.colors.a);
+  if (w.colors.end) root.setProperty("--ws-end", w.colors.end);
+  else root.removeProperty("--ws-end");
   $("wsKicker").textContent = w.sub;
   $("wsTitle").textContent = w.name;
   $("todayDate").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });

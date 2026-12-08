@@ -121,7 +121,7 @@ textarea { resize: vertical; }
 .banner {
   display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
   padding: 26px 28px; border-radius: 22px;
-  background: linear-gradient(135deg, var(--ws-a), color-mix(in srgb, var(--ws-a) 70%, var(--ws-b)));
+  background: linear-gradient(135deg, var(--ws-a) 20%, var(--ws-end, color-mix(in srgb, var(--ws-a) 70%, var(--ws-b))));
   color: var(--ws-ink);
   box-shadow: var(--shadow);
   border: 1px solid color-mix(in srgb, var(--ws-b) 50%, transparent);
@@ -133,7 +133,7 @@ textarea { resize: vertical; }
 .clock { text-align: right; }
 .clock-time { font-size: 2rem; font-variant-numeric: tabular-nums; }
 .clock-sub { font-size: 0.82rem; opacity: 0.8; margin-bottom: 8px; }
-.btn.clock-btn { background: var(--ws-b); color: var(--ws-a); border: none; min-width: 130px; }
+.btn.clock-btn { background: var(--ws-b); color: var(--ws-btn-ink, var(--ws-a)); border: 1px solid color-mix(in srgb, var(--ws-btn-ink, var(--ws-a)) 40%, transparent); min-width: 130px; }
 .btn.clock-btn.running { background: var(--burgundy); color: var(--cream); }
 
 /* Tabs */
