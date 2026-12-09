@@ -368,6 +368,23 @@ tr.clickable:hover td { background: var(--panel-2); }
 #filesTitle { white-space: nowrap; }
 #fdName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* WhatsApp */
+.wa-summary-text { white-space: pre-wrap; line-height: 1.55; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.wa-flag { color: var(--burgundy-2); }
+.wa-actions { margin-top: 12px; }
+.wa-chat { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wa-chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wa-chat select { width: auto; }
+.wa-import { margin-top: 12px; display: inline-block; }
+.wa-help { margin-top: 12px; }
+.wa-help summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.88rem; }
+.wa-help ol { padding-left: 1.2em; line-height: 1.5; }
+#waPasteText { width: 100%; margin-bottom: 8px; }
+.wa-group { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.wa-group summary { cursor: pointer; font-weight: 600; }
+.wa-msg { padding: 6px 0 6px 12px; border-left: 2px solid var(--line); margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#waHistory { width: auto; }
+
 /* Responsive */
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
@@ -426,6 +443,9 @@ tr.clickable:hover td { background: var(--panel-2); }
   .suggestions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 8px; padding: 0 16px; }
   .suggestions::-webkit-scrollbar { display: none; }
   .suggestions > * { flex-shrink: 0; white-space: nowrap; }
+
+  .wa-chat { flex-wrap: wrap; }
+  .wa-chat-main { flex-basis: 100%; }
 
   /* 16px stops iPhone zooming in when a field is tapped */
   input, textarea, select { font-size: 16px; }

@@ -1,5 +1,6 @@
 // Raven — personal AI assistant portal. All data lives in this browser (localStorage + IndexedDB for files).
 import { initFiles, refresh as refreshFiles } from "./files.js";
+import { initWhatsApp, render as renderWhatsApp, latestForAssistant } from "./whatsapp.js";
 
 const STORE_KEY = "raven.v1";
 const MODEL = "claude-opus-5-5";
@@ -57,9 +58,12 @@ const WORKSPACES = [
     colors: { a: "#0e0e0e", b: "#d4af37", ink: "#d4af37" },
     badge: { text: "CQC", bg: "#14213d", fg: "#f7f1e3" },
     inboxes: ["admin@cantquitchris.com"],
+    whatsapp: true,
     context:
-      "This is the CantquitChris workspace, where the user works with Chris Townsend. Help with emails, scheduling, task tracking and anything related to Chris's system. Keep a professional, polished tone.",
+      "This is the CantquitChris workspace, where the user works with Chris Townsend. Chris's system is A Vision of Home (avisionofhome.com). The user keeps up with Chris and with A Vision of Home on WhatsApp; Raven writes a WhatsApp update every day covering 12 PM to 12 PM Philippine time. Help with emails, scheduling, task tracking, replies to Chris and anything related to Chris's system. Keep a professional, polished tone.",
     suggestions: [
+      "What did Chris ask me to do today?",
+      "Draft a WhatsApp reply to Chris",
       "Draft an end-of-day update for Chris",
       "Turn my notes into a task list",
       "Write a polite follow-up email",
@@ -114,6 +118,7 @@ function defaultState() {
     time: { sessions: [], running: null },
     habits: {},
     crm: { contacts: [], campaigns: [] },
+    whatsapp: { chats: {}, summaries: {} },
   };
 }
 
@@ -149,7 +154,7 @@ function load() {
       }
       s.migrations.push("links-2");
     }
-    return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm } };
+    return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm }, whatsapp: { ...base.whatsapp, ...s.whatsapp } };
   } catch {
     return defaultState();
   }
@@ -547,6 +552,8 @@ function renderAll() {
   renderLog();
   renderChat();
   renderCrm();
+  renderWhatsApp();
+  if (!cur().whatsapp && $("tab-whatsapp").classList.contains("active")) showTab("dash");
   refreshFiles();
   $("notes").value = curData().notes;
   tick();
@@ -1080,6 +1087,10 @@ function buildSystem() {
     lines.push(`CRM pipeline: ${counts}.`);
     lines.push(due.length ? `Follow-ups due today or overdue:\n${due.join("\n")}` : "No CRM follow-ups are due today.");
   }
+  if (w.whatsapp) {
+    const wa = latestForAssistant();
+    if (wa) lines.push(wa);
+  }
   const open = d.tasks.filter((t) => !t.done).map((t) => `- ${t.text}`);
   if (open.length) lines.push(`Open tasks:\n${open.join("\n")}`);
   if (d.notes.trim()) lines.push(`Workspace notes:\n${d.notes.trim().slice(0, 4000)}`);
@@ -1335,6 +1346,17 @@ initFiles({
   toast,
   // in Dispute Hub Blue, suggest client names as folders
   folderSuggestions: () => (cur().crm ? crm().contacts.map((c) => c.name) : []),
+});
+initWhatsApp({
+  state: () => state,
+  save,
+  el,
+  toast,
+  isActiveWs: () => !!cur().whatsapp,
+  hasKey: () => !!state.settings.apiKey,
+  userName: () => state.settings.name,
+  askClaude,
+  errorMessage,
 });
 bind();
 renderAll();

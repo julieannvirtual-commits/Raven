@@ -61,6 +61,7 @@
       <div class="tabs" id="tabs">
         <button data-tab="dash" class="active">Dashboard</button>
         <button data-tab="crm" id="crmTabBtn" hidden>CRM</button>
+        <button data-tab="whatsapp" id="waTabBtn" hidden>WhatsApp</button>
         <button data-tab="assistant">Ask Raven</button>
         <button data-tab="time">Time log</button>
         <button data-tab="files">Files</button>
@@ -268,6 +269,57 @@
               <ul class="link-list" id="campaignList"></ul>
               <p class="muted" id="campaignEmpty">No campaigns yet.</p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WhatsApp updates (CantquitChris) -->
+      <section class="tab-panel" id="tab-whatsapp">
+        <div class="grid">
+          <div class="card span-2">
+            <div class="card-head">
+              <h2>12 PM update <span class="muted small" id="waPeriod"></span></h2>
+              <select id="waHistory" aria-label="Earlier updates" hidden></select>
+            </div>
+            <div id="waSummary"></div>
+            <div class="row-gap wa-actions">
+              <button class="btn accent" id="waSummarize" type="button">Write the 12 PM update</button>
+              <button class="btn" id="waSince" type="button">What's new since 12 PM</button>
+              <button class="link-btn" id="waRemind" type="button">🔔 Remind me at 12 PM</button>
+            </div>
+            <p class="muted small" id="waNext"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Chats</h2></div>
+            <div id="waChats"></div>
+            <label class="btn file-btn wa-import">⬆ Import WhatsApp export
+              <input type="file" id="waImport" accept=".txt,.zip,text/plain,application/zip" multiple hidden />
+            </label>
+            <details class="wa-help">
+              <summary>How to export a chat from WhatsApp</summary>
+              <ol class="small">
+                <li>In WhatsApp, open the chat with Chris (or the A Vision of Home group).</li>
+                <li><strong>iPhone:</strong> tap the chat name at the top, scroll down, tap <strong>Export Chat</strong>, then <strong>Without Media</strong>. <strong>Android:</strong> tap <strong>⋮</strong> → <strong>More</strong> → <strong>Export chat</strong> → <strong>Without media</strong>.</li>
+                <li>Save the file (Files on iPhone, or Google Drive), then tap <strong>Import WhatsApp export</strong> here and pick it. Importing the same chat again only adds the new messages.</li>
+              </ol>
+              <p class="small muted">WhatsApp Channels can't be exported. For a channel, copy its new posts and paste them below.</p>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Paste messages</h2></div>
+            <p class="muted small">For a WhatsApp Channel, or a few messages: select them in WhatsApp, copy, and paste here.</p>
+            <textarea id="waPasteText" rows="5" placeholder="Paste WhatsApp messages or a channel post…"></textarea>
+            <div class="row-gap">
+              <select id="waPasteChat" aria-label="Add to chat"></select>
+              <button class="btn accent" id="waPasteAdd" type="button">Add</button>
+            </div>
+          </div>
+
+          <div class="card span-2">
+            <div class="card-head"><h2>Messages since 12 PM yesterday (PH)</h2></div>
+            <div id="waMessages"></div>
           </div>
         </div>
       </section>
