@@ -504,7 +504,21 @@ tr.clickable:hover td { background: var(--panel-2); }
 .tag-pill.partner { background: rgba(244, 211, 94, 0.3); border-color: rgba(183, 121, 31, 0.5); color: #7a4f0e; }
 [data-theme="night"] .tag-pill.direct { color: #9cc0ff; }
 [data-theme="night"] .tag-pill.partner { color: var(--butter); background: rgba(244, 211, 94, 0.14); }
-.kcard .tag-pill { margin-top: 5px; }
+.kmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.opt-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--panel); flex: none; }
+.opt-switch button {
+  border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.74rem; font-weight: 600;
+  padding: 4px 10px; cursor: pointer; line-height: 1.2;
+}
+.opt-switch button + button { border-left: 1px solid var(--line); }
+.opt-switch button:hover:not(.on) { color: var(--text); background: var(--panel-2); }
+.opt-switch button.on.in { background: #2f9e63; color: #fff; }
+.opt-switch button.on.out { background: var(--panel-2); color: var(--text); }
+.btn.opt-in { background: #2f9e63; border-color: #2f9e63; color: #fff; }
+.btn.opt-in:hover { filter: brightness(1.08); }
+.btn.opt-out { background: var(--panel); border: 1px solid var(--line); color: inherit; }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+.toast-undo { background: none; border: 0; color: var(--butter); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
 .ktop { display: flex; align-items: flex-start; gap: 7px; }
 .sel-box { width: 17px; height: 17px; margin: 1px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
 .khead-sel { display: flex; align-items: center; gap: 7px; cursor: pointer; }

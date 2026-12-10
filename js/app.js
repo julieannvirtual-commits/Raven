@@ -200,12 +200,17 @@ const startOfWeek = () => {
 const cur = () => wsById[state.active];
 const curData = () => state.workspaces[state.active];
 
-function toast(msg) {
+function toast(msg, undo) {
   const t = $("toast");
-  t.textContent = msg;
+  t.replaceChildren(msg);
+  if (undo)
+    t.append(
+      el("button", { class: "toast-undo", type: "button", onclick: () => { t.classList.remove("show"); undo(); } }, "Undo"),
+    );
+  t.classList.toggle("has-action", !!undo);
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 2400);
+  toast._t = setTimeout(() => t.classList.remove("show"), undo ? 6000 : 2400);
 }
 
 function el(tag, props = {}, ...children) {
@@ -637,6 +642,26 @@ let crmView = "pipeline";
 let editingLead = null;
 const selectedLeads = new Set();
 const LEAD_TYPES = { direct: "Direct client", partner: "Partner" };
+function setConsent(list, on) {
+  const before = list.map((c) => [c, c.consent]);
+  list.forEach((c) => (c.consent = on));
+  save();
+  renderCrm();
+  const n = list.length;
+  toast(n === 1 ? `${list[0].name} ${on ? "opted in" : "opted out"}` : `${n} leads ${on ? "opted in" : "opted out"}`, () => {
+    before.forEach(([c, v]) => (c.consent = v));
+    save();
+    renderCrm();
+  });
+}
+// two-button Opt in / Opt out switch for one lead
+const optSwitch = (c) =>
+  el(
+    "span",
+    { class: "opt-switch", role: "group", "aria-label": `Emails for ${c.name}`, onclick: (e) => e.stopPropagation(), onmousedown: (e) => e.stopPropagation() },
+    el("button", { type: "button", class: c.consent ? "on in" : "", "aria-pressed": String(!!c.consent), onclick: () => !c.consent && setConsent([c], true) }, "Opt in"),
+    el("button", { type: "button", class: c.consent ? "" : "on out", "aria-pressed": String(!c.consent), onclick: () => c.consent && setConsent([c], false) }, "Opt out"),
+  );
 const typeTag = (c) => (LEAD_TYPES[c.type] ? el("span", { class: `tag-pill ${c.type}` }, LEAD_TYPES[c.type]) : null);
 const selBox = (c) =>
   el("input", {
@@ -767,7 +792,7 @@ function renderKanban() {
               onclick: () => openLead(c),
             },
             el("div", { class: "ktop" }, selBox(c), el("div", { class: "kname" }, c.name)),
-            typeTag(c),
+            el("div", { class: "kmeta" }, typeTag(c), optSwitch(c)),
             c.value ? el("div", { class: "muted small" }, money(c.value)) : null,
             due
               ? el("div", { class: `kdue${due < today ? " late" : due === today ? " today" : ""}` },
@@ -817,7 +842,7 @@ function renderLeads() {
         el("td", {}, el("span", { class: `pill ${c.stage}` }, stageById[c.stage]?.name || c.stage)),
         el("td", {}, c.value ? money(c.value) : ""),
         el("td", { class: c.followUp && isOpen(c) && c.followUp < today ? "late" : "" }, c.followUp || ""),
-        el("td", {}, c.consent ? "✓" : ""),
+        el("td", {}, optSwitch(c)),
       ),
     ),
   );
@@ -1221,23 +1246,19 @@ function bindCrm() {
     selectedLeads.clear();
     renderCrm();
   };
-  document.querySelectorAll("[data-bulk-type]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        const t = b.dataset.bulkType;
-        bulkApply(
-          (c) => (c.type = t),
-          (n) => (t ? `Tagged ${n} lead${n === 1 ? "" : "s"} as ${LEAD_TYPES[t]}` : `Removed the tag from ${n} lead${n === 1 ? "" : "s"}`),
-        );
-      }),
-  );
-  $("bulkOptIn").onclick = () => {
-    const n = selectedLeads.size;
-    if (!n || !confirm(`Mark ${n} lead${n === 1 ? "" : "s"} as opted in to marketing emails?\n\nOnly do this for people who agreed to get your emails.`)) return;
-    bulkApply((c) => (c.consent = true), (n) => `${n} lead${n === 1 ? "" : "s"} marked as opted in`);
+  const selected = () => crm().contacts.filter((c) => selectedLeads.has(c.id));
+  $("bulkOptIn").onclick = () => setConsent(selected(), true);
+  $("bulkOptOut").onclick = () => setConsent(selected(), false);
+  $("bulkType").onchange = (e) => {
+    const v = e.target.value;
+    e.target.value = "";
+    if (!v) return;
+    const t = v === "none" ? "" : v;
+    bulkApply(
+      (c) => (c.type = t),
+      (n) => (t ? `Tagged ${n} lead${n === 1 ? "" : "s"} as ${LEAD_TYPES[t]}` : `Removed the tag from ${n} lead${n === 1 ? "" : "s"}`),
+    );
   };
-  $("bulkOptOut").onclick = () =>
-    bulkApply((c) => (c.consent = false), (n) => `${n} lead${n === 1 ? "" : "s"} marked as not opted in`);
   $("bulkStage").onchange = (e) => {
     const st = e.target.value;
     e.target.value = "";

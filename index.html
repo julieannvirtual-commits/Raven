@@ -201,25 +201,21 @@
           <button class="btn accent push-right" id="newLead" type="button">+ New lead</button>
         </div>
 
-        <div class="bulk-bar" id="bulkBar" role="toolbar" aria-label="Selected leads">
+        <div class="bulk-bar" id="bulkBar" role="toolbar" aria-label="Change selected leads">
           <button class="btn ghost" type="button" id="bulkAll">Select all</button>
           <span class="bulk-count" id="bulkCount" aria-live="polite"></span>
           <span class="bulk-actions" id="bulkActions">
-            <span class="muted small">Tag as</span>
-            <button class="btn ghost" type="button" data-bulk-type="direct">Direct client</button>
-            <button class="btn ghost" type="button" data-bulk-type="partner">Partner</button>
-            <button class="link-btn" type="button" data-bulk-type="">Remove tag</button>
-            <span class="muted small">Emails OK</span>
-            <button class="btn ghost" type="button" id="bulkOptIn">Opted in</button>
-            <button class="link-btn" type="button" id="bulkOptOut">Not opted in</button>
-            <select id="bulkStage" aria-label="Move selected leads to a stage"><option value="">Move to stage…</option></select>
+            <button class="btn opt-in" type="button" id="bulkOptIn">✓ Opt in</button>
+            <button class="btn opt-out" type="button" id="bulkOptOut">✕ Opt out</button>
+            <select id="bulkType" aria-label="Tag selected leads"><option value="">Tag…</option><option value="direct">Direct client</option><option value="partner">Partner</option><option value="none">Remove tag</option></select>
+            <select id="bulkStage" aria-label="Move selected leads to a stage"><option value="">Move to…</option></select>
             <button class="btn ghost danger" type="button" id="bulkDelete">Delete</button>
-            <button class="link-btn" type="button" id="bulkClear">Clear selection</button>
+            <button class="link-btn" type="button" id="bulkClear">Clear</button>
           </span>
         </div>
 
         <div class="crm-view active" id="crm-pipeline">
-          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit. Tick the boxes to change many leads at once.</p>
+          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit.</p>
           <div class="kanban" id="kanban"></div>
         </div>
 
@@ -237,7 +233,7 @@
             </div>
             <div class="table-scroll">
             <table class="log">
-              <thead><tr><th class="sel-col"><input type="checkbox" class="sel-box" id="leadAll" aria-label="Select all leads shown" /></th><th>Name</th><th>Tag</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails OK</th></tr></thead>
+              <thead><tr><th class="sel-col"><input type="checkbox" class="sel-box" id="leadAll" aria-label="Select all leads shown" /></th><th>Name</th><th>Tag</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails</th></tr></thead>
               <tbody id="leadBody"></tbody>
             </table>
             </div>
