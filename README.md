@@ -19,9 +19,11 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
 - **Clock in and out** for each workspace. Clocking into one clocks you out of the other. Add missed entries by hand, add notes, and export a CSV timesheet.
 - **CRM for Dispute Hub Blue**:
   - **Pipeline** board from New lead → Contacted → Consultation booked → Proposal sent → Signed client → Disputes in progress → Completed (or Lost). Drag cards between stages. Overdue follow-ups show in red.
-  - **Leads** list with search, stage filter, CSV import and export.
+  - **Leads** list with search, stage and tag filters, CSV import and export.
+  - **Tags**: mark each lead as a **Direct client** or a **Partner** (in the lead's details, or many at once). The tag shows on the pipeline cards and in the leads list, and CSV import reads a "Type" or "Tag" column.
+  - **Select and change many leads at once**: tick the boxes on the pipeline cards or in the leads list (or tick a stage's heading, the leads list's header, or **Select all**), then tag them, move them to a stage, or delete them. Dragging one selected card moves all the selected ones.
   - **Sales**: totals this month and this year, open pipeline value, close rate, and a list of signed clients.
-  - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it, then open a personalized email for each person in your inbox, copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
+  - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it (direct clients, partners or both, and which stage), then open a personalized email for each person in your inbox, copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
     - The message editor has the usual formatting: paragraph or heading, font, size, bold, italic, underline, strikethrough, text and highlight colour, bullets and numbering, indent, alignment, links (Ctrl+K), pictures from your computer or a web address, a divider line, the {first_name} field, clear formatting, undo and redo. Pasting from Word or Google Docs keeps simple formatting.
     - **Draft with Raven** can use pictures you add (describe each one, e.g. "our logo"); Raven places them where they fit or where you say, and can use bold, links and bullets.
     - **Open email** copies each person's formatted email and opens a blank email to them: paste it into the message and press Send. **Copy formatted email** and **Download HTML** are for email marketing services.

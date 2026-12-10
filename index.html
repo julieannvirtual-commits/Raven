@@ -201,8 +201,22 @@
           <button class="btn accent push-right" id="newLead" type="button">+ New lead</button>
         </div>
 
+        <div class="bulk-bar" id="bulkBar" role="toolbar" aria-label="Selected leads">
+          <button class="btn ghost" type="button" id="bulkAll">Select all</button>
+          <span class="bulk-count" id="bulkCount" aria-live="polite"></span>
+          <span class="bulk-actions" id="bulkActions">
+            <span class="muted small">Tag as</span>
+            <button class="btn ghost" type="button" data-bulk-type="direct">Direct client</button>
+            <button class="btn ghost" type="button" data-bulk-type="partner">Partner</button>
+            <button class="link-btn" type="button" data-bulk-type="">Remove tag</button>
+            <select id="bulkStage" aria-label="Move selected leads to a stage"><option value="">Move to stage…</option></select>
+            <button class="btn ghost danger" type="button" id="bulkDelete">Delete</button>
+            <button class="link-btn" type="button" id="bulkClear">Clear selection</button>
+          </span>
+        </div>
+
         <div class="crm-view active" id="crm-pipeline">
-          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit.</p>
+          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit. Tick the boxes to change many leads at once.</p>
           <div class="kanban" id="kanban"></div>
         </div>
 
@@ -213,14 +227,17 @@
               <div class="row-gap">
                 <input type="search" id="leadSearch" placeholder="Search…" class="w-auto" />
                 <select id="leadStage"><option value="">All stages</option></select>
+                <select id="leadType"><option value="">All tags</option><option value="direct">Direct clients</option><option value="partner">Partners</option><option value="none">No tag</option></select>
                 <button class="btn ghost" id="leadCsv" type="button">Export CSV</button>
-                <label class="btn ghost file-btn" title="Columns: name, email, phone, source, stage, value, notes, opt-in">Import CSV<input type="file" id="leadImport" accept=".csv,text/csv" hidden /></label>
+                <label class="btn ghost file-btn" title="Columns: name, email, phone, source, stage, value, notes, opt-in, type (direct or partner)">Import CSV<input type="file" id="leadImport" accept=".csv,text/csv" hidden /></label>
               </div>
             </div>
+            <div class="table-scroll">
             <table class="log">
-              <thead><tr><th>Name</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails OK</th></tr></thead>
+              <thead><tr><th class="sel-col"><input type="checkbox" class="sel-box" id="leadAll" aria-label="Select all leads shown" /></th><th>Name</th><th>Tag</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails OK</th></tr></thead>
               <tbody id="leadBody"></tbody>
             </table>
+            </div>
             <p class="muted" id="leadEmpty">No leads yet. Click “+ New lead” to add your first one.</p>
           </div>
         </div>
@@ -246,7 +263,11 @@
                   <label>Campaign name<input id="cName" placeholder="e.g. December check-in" /></label>
                   <label>Send from<select id="cFrom"></select></label>
                 </div>
-                <label>Send to<select id="cAudience"></select><small class="muted" id="cCount"></small></label>
+                <div class="two">
+                  <label>Who is it for<select id="cType"><option value="">Direct clients and partners</option><option value="direct">Direct clients only</option><option value="partner">Partners only</option></select></label>
+                  <label>Stage<select id="cAudience"></select></label>
+                </div>
+                <small class="muted" id="cCount"></small>
                 <div class="row-form">
                   <input id="cDraftPrompt" placeholder="Tell Raven what this email is about, e.g. “put our logo at the top”…" />
                   <button class="btn ghost" type="button" id="cDraftBtn">✨ Draft with Raven</button>
@@ -438,8 +459,9 @@
       <label>Email<input id="lEmail" type="email" /></label>
       <div class="two">
         <label>Stage<select id="lStageSel"></select></label>
-        <label>Deal value ($)<input id="lValue" type="number" min="0" step="1" /></label>
+        <label>Tag<select id="lType"><option value="">No tag</option><option value="direct">Direct client</option><option value="partner">Partner</option></select></label>
       </div>
+      <label>Deal value ($)<input id="lValue" type="number" min="0" step="1" /></label>
       <div class="two">
         <label>Source<input id="lSource" list="sourceList" placeholder="Referral, Facebook…" /></label>
         <label>Next follow-up<input id="lFollow" type="date" /></label>

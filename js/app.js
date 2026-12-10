@@ -635,6 +635,23 @@ const crm = () => state.crm;
 const isOpen = (c) => !stageById[c.stage]?.won && c.stage !== "lost";
 let crmView = "pipeline";
 let editingLead = null;
+const selectedLeads = new Set();
+const LEAD_TYPES = { direct: "Direct client", partner: "Partner" };
+const typeTag = (c) => (LEAD_TYPES[c.type] ? el("span", { class: `tag-pill ${c.type}` }, LEAD_TYPES[c.type]) : null);
+const selBox = (c) =>
+  el("input", {
+    type: "checkbox",
+    class: "sel-box",
+    checked: selectedLeads.has(c.id) ? "" : null,
+    "aria-label": `Select ${c.name}`,
+    onclick: (e) => e.stopPropagation(),
+    onchange: (e) => {
+      e.target.checked ? selectedLeads.add(c.id) : selectedLeads.delete(c.id);
+      renderKanban();
+      renderLeads();
+      renderBulk();
+    },
+  });
 let currentCampaign = null;
 
 function renderCrm() {
@@ -646,16 +663,60 @@ function renderCrm() {
   }
   document.querySelectorAll("#crmTabs [data-crm]").forEach((b) => b.classList.toggle("active", b.dataset.crm === crmView));
   document.querySelectorAll(".crm-view").forEach((v) => v.classList.toggle("active", v.id === `crm-${crmView}`));
+  const ids = new Set(crm().contacts.map((c) => c.id));
+  for (const id of selectedLeads) if (!ids.has(id)) selectedLeads.delete(id);
   renderKanban();
   renderLeads();
+  renderBulk();
   renderSales();
   renderEmail();
 }
 
-function setStage(c, stage) {
-  if (c.stage === stage) return;
+// the filtered list on the Leads tab
+function filteredLeads() {
+  const q = $("leadSearch").value.trim().toLowerCase();
+  const sf = $("leadStage").value;
+  const tf = $("leadType").value;
+  return crm().contacts.filter(
+    (c) =>
+      (!sf || c.stage === sf) &&
+      (!tf || (tf === "none" ? !LEAD_TYPES[c.type] : c.type === tf)) &&
+      (!q || [c.name, c.email, c.phone, c.source, c.notes, LEAD_TYPES[c.type] || ""].join(" ").toLowerCase().includes(q)),
+  );
+}
+
+// leads shown in the current view: all of them on the pipeline, the filtered list on the Leads tab
+const visibleLeads = () => (crmView === "leads" ? filteredLeads() : crm().contacts);
+
+function renderBulk() {
+  const bar = $("bulkBar");
+  bar.hidden = !(crmView === "pipeline" || crmView === "leads") || !crm().contacts.length;
+  const n = selectedLeads.size;
+  const shown = visibleLeads();
+  const allOn = shown.length > 0 && shown.every((c) => selectedLeads.has(c.id));
+  $("bulkAll").textContent = allOn ? "Unselect all" : `Select all${shown.length !== crm().contacts.length ? " shown" : ""} (${shown.length})`;
+  $("bulkCount").textContent = n ? `${n} selected` : "";
+  $("bulkActions").hidden = !n;
+  bar.classList.toggle("has-sel", n > 0);
+}
+
+function bulkApply(fn, msg) {
+  const list = crm().contacts.filter((c) => selectedLeads.has(c.id));
+  if (!list.length) return;
+  list.forEach(fn);
+  save();
+  renderCrm();
+  toast(msg(list.length));
+}
+
+function moveStage(c, stage) {
   c.stage = stage;
   if (stageById[stage].won && !c.signed) c.signed = dayKey();
+}
+
+function setStage(c, stage) {
+  if (c.stage === stage) return;
+  moveStage(c, stage);
   save();
   renderCrm();
   toast(`${c.name} → ${stageById[stage].name}`);
@@ -667,21 +728,46 @@ function renderKanban() {
     ...STAGES.map((st) => {
       const items = crm().contacts.filter((c) => c.stage === st.id);
       const total = items.reduce((a, c) => a + Number(c.value || 0), 0);
+      const colAll = items.length > 0 && items.every((c) => selectedLeads.has(c.id));
       const col = el(
         "div",
         { class: `kcol${st.won ? " won" : ""}${st.id === "lost" ? " lost" : ""}` },
-        el("div", { class: "khead" }, el("strong", {}, st.name), el("span", { class: "muted" }, `${items.length}${total ? ` · ${money(total)}` : ""}`)),
+        el(
+          "div",
+          { class: "khead" },
+          el(
+            "label",
+            { class: "khead-sel" },
+            items.length
+              ? el("input", {
+                  type: "checkbox",
+                  class: "sel-box",
+                  checked: colAll ? "" : null,
+                  "aria-label": `Select everyone in ${st.name}`,
+                  onchange: (e) => {
+                    items.forEach((c) => (e.target.checked ? selectedLeads.add(c.id) : selectedLeads.delete(c.id)));
+                    renderKanban();
+                    renderLeads();
+                    renderBulk();
+                  },
+                })
+              : null,
+            el("strong", {}, st.name),
+          ),
+          el("span", { class: "muted" }, `${items.length}${total ? ` · ${money(total)}` : ""}`),
+        ),
         ...items.map((c) => {
           const due = c.followUp && isOpen(c) ? c.followUp : "";
           return el(
             "div",
             {
-              class: "kcard",
+              class: `kcard${selectedLeads.has(c.id) ? " selected" : ""}`,
               draggable: "true",
               ondragstart: (e) => e.dataTransfer.setData("text/plain", c.id),
               onclick: () => openLead(c),
             },
-            el("div", { class: "kname" }, c.name),
+            el("div", { class: "ktop" }, selBox(c), el("div", { class: "kname" }, c.name)),
+            typeTag(c),
             c.value ? el("div", { class: "muted small" }, money(c.value)) : null,
             due
               ? el("div", { class: `kdue${due < today ? " late" : due === today ? " today" : ""}` },
@@ -698,8 +784,12 @@ function renderKanban() {
       col.addEventListener("drop", (e) => {
         e.preventDefault();
         col.classList.remove("over");
-        const c = crm().contacts.find((x) => x.id === e.dataTransfer.getData("text/plain"));
-        if (c) setStage(c, st.id);
+        const id = e.dataTransfer.getData("text/plain");
+        const c = crm().contacts.find((x) => x.id === id);
+        // dragging one of several selected cards moves them all
+        if (c && selectedLeads.has(id) && selectedLeads.size > 1)
+          bulkApply((x) => moveStage(x, st.id), (n) => `${n} leads → ${st.name}`);
+        else if (c) setStage(c, st.id);
       });
       return col;
     }),
@@ -707,19 +797,21 @@ function renderKanban() {
 }
 
 function renderLeads() {
-  const q = $("leadSearch").value.trim().toLowerCase();
-  const sf = $("leadStage").value;
   const today = dayKey();
-  const rows = crm()
-    .contacts.filter((c) => (!sf || c.stage === sf) && (!q || [c.name, c.email, c.phone, c.source, c.notes].join(" ").toLowerCase().includes(q)))
-    .sort((a, b) => (b.created || 0) - (a.created || 0));
+  const rows = filteredLeads().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const all = $("leadAll");
+  const on = rows.filter((c) => selectedLeads.has(c.id)).length;
+  all.checked = rows.length > 0 && on === rows.length;
+  all.indeterminate = on > 0 && on < rows.length;
   $("leadEmpty").hidden = crm().contacts.length > 0;
   $("leadBody").replaceChildren(
     ...rows.map((c) =>
       el(
         "tr",
-        { class: "clickable", onclick: () => openLead(c) },
+        { class: `clickable${selectedLeads.has(c.id) ? " selected" : ""}`, onclick: () => openLead(c) },
+        el("td", { class: "sel-col", onclick: (e) => e.stopPropagation() }, selBox(c)),
         el("td", {}, el("strong", {}, c.name)),
+        el("td", {}, typeTag(c)),
         el("td", {}, c.email || "", c.email && c.phone ? el("br") : null, c.phone ? el("span", { class: "muted" }, c.phone) : null),
         el("td", {}, c.source || ""),
         el("td", {}, el("span", { class: `pill ${c.stage}` }, stageById[c.stage]?.name || c.stage)),
@@ -738,6 +830,7 @@ function openLead(c) {
   $("lPhone").value = c?.phone || "";
   $("lEmail").value = c?.email || "";
   $("lStageSel").value = c?.stage || "new";
+  $("lType").value = c?.type || "";
   $("lValue").value = c?.value || "";
   $("lSource").value = c?.source || "";
   $("lFollow").value = c?.followUp || "";
@@ -755,6 +848,7 @@ function saveLeadFromDialog() {
     phone: $("lPhone").value.trim(),
     email: $("lEmail").value.trim(),
     stage: $("lStageSel").value,
+    type: $("lType").value,
     value: $("lValue").value ? Number($("lValue").value) : "",
     source: $("lSource").value.trim(),
     followUp: $("lFollow").value,
@@ -810,9 +904,15 @@ function renderSales() {
 }
 
 // Email marketing
-function audience() {
+// everyone with an email in the chosen stage and tag (before the opt-in check)
+function inAudienceGroup(c) {
   const a = $("cAudience").value || "all";
-  return crm().contacts.filter((c) => c.consent && c.email && (a === "all" || c.stage === a));
+  const t = $("cType").value;
+  return c.email && (a === "all" || c.stage === a) && (!t || c.type === t);
+}
+
+function audience() {
+  return crm().contacts.filter((c) => c.consent && inAudienceGroup(c));
 }
 const mergeText = (t, c) => t.replaceAll("{first_name}", firstName(c?.name)).replaceAll("{name}", c?.name || "there");
 const mergeHtml = (h, c) => h.replaceAll("{first_name}", escapeHtml(firstName(c?.name))).replaceAll("{name}", escapeHtml(c?.name || "there"));
@@ -863,9 +963,14 @@ function defaultFooter() {
 
 function updateCount() {
   const a = $("cAudience").value || "all";
-  const inGroup = crm().contacts.filter((c) => c.email && (a === "all" || c.stage === a)).length;
+  const t = $("cType").value;
+  const inGroup = crm().contacts.filter(inAudienceGroup).length;
   const n = audience().length;
-  $("cCount").textContent = `${n} recipient${n === 1 ? "" : "s"} who opted in${inGroup > n ? ` · ${inGroup - n} without opt-in left out` : ""}`;
+  const untagged = t ? crm().contacts.filter((c) => c.email && c.consent && (a === "all" || c.stage === a) && !LEAD_TYPES[c.type]).length : 0;
+  $("cCount").textContent =
+    `${n} ${t === "direct" ? "direct client" : t === "partner" ? "partner" : "recipient"}${n === 1 ? "" : "s"} who opted in` +
+    (inGroup > n ? ` · ${inGroup - n} without opt-in left out` : "") +
+    (untagged ? ` · ${untagged} untagged lead${untagged === 1 ? "" : "s"} not included (tag them in Leads)` : "");
 }
 
 function renderEmail() {
@@ -914,6 +1019,7 @@ function loadCampaign(c) {
   $("cName").value = c?.name || "";
   if (c?.from) $("cFrom").value = c.from;
   $("cAudience").value = c?.audience || "all";
+  $("cType").value = c?.type || "";
   $("cSubject").value = c?.subject || "";
   bodyEditor.setHtml(c?.bodyHtml || textToHtml(c?.body || ""));
   draftImages = (c?.images || []).map((im) => ({ ...im }));
@@ -935,6 +1041,7 @@ function saveCampaign(quiet) {
     name: $("cName").value.trim() || $("cSubject").value.trim() || "Untitled campaign",
     from: $("cFrom").value,
     audience: $("cAudience").value,
+    type: $("cType").value,
     subject: $("cSubject").value,
     bodyHtml: bodyEditor.getHtml(),
     images: draftImages.map((im) => ({ ...im })),
@@ -992,6 +1099,11 @@ async function draftCampaign() {
       "You write marketing emails for Dispute Hub Blue, a credit repair business.",
       "Follow the Credit Repair Organizations Act and FTC rules: never promise to remove accurate negative information, never guarantee a credit score increase or a timeline, never suggest a new credit identity or disputing accurate items.",
       "Warm, clear and short (under 180 words), with one clear call to action. Greet the reader with {first_name}.",
+      ...($("cType").value === "direct"
+        ? ["This email goes to direct clients: people working on their own credit."]
+        : $("cType").value === "partner"
+          ? ["This email goes to partners: businesses and professionals who work with Dispute Hub Blue or refer clients to it, not consumers fixing their own credit. Speak to them as business partners."]
+          : []),
       "Do not write a footer, signature address or unsubscribe line; those are added automatically.",
       "You may format the body: **bold**, *italic*, [link text](https://address) for links, lines starting with \"- \" for bullets. Only use web addresses the user gave you.",
       ...(draftImages.length
@@ -1018,6 +1130,10 @@ async function draftCampaign() {
   }
 }
 
+function leadTypeFrom(v) {
+  return /partner|affiliate|referr|b2b/i.test(v) ? "partner" : /direct|client|consumer|customer/i.test(v) ? "direct" : "";
+}
+
 function importLeads(text) {
   const rows = parseCsv(text);
   if (rows.length < 2) return toast("That file has no rows to import");
@@ -1034,6 +1150,7 @@ function importLeads(text) {
     value: col("value", "deal value", "amount", "price"),
     notes: col("notes", "note"),
     consent: col("opt-in", "opt in", "optin", "consent", "emails ok", "marketing"),
+    type: col("type", "tag", "tags", "client type", "lead type", "category"),
   };
   const get = (r, k) => (ix[k] >= 0 ? (r[ix[k]] || "").trim() : "");
   const existing = new Set(crm().contacts.map((c) => (c.email || "").toLowerCase()).filter(Boolean));
@@ -1048,7 +1165,7 @@ function importLeads(text) {
     crm().contacts.push({
       id: uid(), created: Date.now(), name: name || email, email, phone: get(r, "phone"), source: get(r, "source"),
       stage, value: Number(get(r, "value").replace(/[^0-9.]/g, "")) || "", followUp: "", notes: get(r, "notes"),
-      consent: /^(y|yes|true|1|x)$/i.test(get(r, "consent")), signed: stageById[stage].won ? dayKey() : "",
+      consent: /^(y|yes|true|1|x)$/i.test(get(r, "consent")), type: leadTypeFrom(get(r, "type")), signed: stageById[stage].won ? dayKey() : "",
     });
     if (email) existing.add(email.toLowerCase());
     added++;
@@ -1086,12 +1203,52 @@ function bindCrm() {
     const to = $("lEmail").value.trim();
     if (to) window.open(composeUrl(inboxesFor("dhb")[0], to, "", `Hi ${firstName($("lName").value)},\n\n`), "_blank", "noopener");
   };
-  $("leadSearch").oninput = renderLeads;
-  $("leadStage").onchange = renderLeads;
+  $("leadSearch").oninput = () => (renderLeads(), renderBulk());
+  $("leadStage").onchange = () => (renderLeads(), renderBulk());
+  $("leadType").onchange = () => (renderLeads(), renderBulk());
+  $("leadAll").onchange = (e) => {
+    filteredLeads().forEach((c) => (e.target.checked ? selectedLeads.add(c.id) : selectedLeads.delete(c.id)));
+    renderCrm();
+  };
+  $("bulkStage").append(...stageOpts());
+  $("bulkAll").onclick = () => {
+    const shown = visibleLeads();
+    const allOn = shown.length > 0 && shown.every((c) => selectedLeads.has(c.id));
+    shown.forEach((c) => (allOn ? selectedLeads.delete(c.id) : selectedLeads.add(c.id)));
+    renderCrm();
+  };
+  $("bulkClear").onclick = () => {
+    selectedLeads.clear();
+    renderCrm();
+  };
+  document.querySelectorAll("[data-bulk-type]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        const t = b.dataset.bulkType;
+        bulkApply(
+          (c) => (c.type = t),
+          (n) => (t ? `Tagged ${n} lead${n === 1 ? "" : "s"} as ${LEAD_TYPES[t]}` : `Removed the tag from ${n} lead${n === 1 ? "" : "s"}`),
+        );
+      }),
+  );
+  $("bulkStage").onchange = (e) => {
+    const st = e.target.value;
+    e.target.value = "";
+    if (st) bulkApply((c) => moveStage(c, st), (n) => `${n} lead${n === 1 ? "" : "s"} → ${stageById[st].name}`);
+  };
+  $("bulkDelete").onclick = () => {
+    const n = selectedLeads.size;
+    if (!n || !confirm(`Delete ${n} selected lead${n === 1 ? "" : "s"}? This can't be undone.`)) return;
+    crm().contacts = crm().contacts.filter((c) => !selectedLeads.has(c.id));
+    selectedLeads.clear();
+    save();
+    renderCrm();
+    toast(`Deleted ${n} lead${n === 1 ? "" : "s"}`);
+  };
   $("leadCsv").onclick = () => {
-    const rows = [["Name", "Email", "Phone", "Source", "Stage", "Value", "Follow-up", "Opt-in", "Signed", "Notes"]];
+    const rows = [["Name", "Type", "Email", "Phone", "Source", "Stage", "Value", "Follow-up", "Opt-in", "Signed", "Notes"]];
     crm().contacts.forEach((c) =>
-      rows.push([c.name, c.email, c.phone, c.source, stageById[c.stage]?.name, c.value, c.followUp, c.consent ? "yes" : "no", c.signed, c.notes]),
+      rows.push([c.name, LEAD_TYPES[c.type] || "", c.email, c.phone, c.source, stageById[c.stage]?.name, c.value, c.followUp, c.consent ? "yes" : "no", c.signed, c.notes]),
     );
     download(`dispute-hub-blue-leads-${dayKey()}.csv`, toCsv(rows), "text/csv");
   };
@@ -1102,6 +1259,7 @@ function bindCrm() {
   };
 
   $("cAudience").onchange = updateCount;
+  $("cType").onchange = updateCount;
   $("cNew").onclick = () => loadCampaign(null);
   $("cSave").onclick = () => saveCampaign(false);
   $("cPrepare").onclick = prepareSend;
@@ -1117,8 +1275,8 @@ function bindCrm() {
     }
   };
   $("cExport").onclick = () => {
-    const rows = [["Email", "First name", "Full name", "Stage"]];
-    audience().forEach((c) => rows.push([c.email, firstName(c.name), c.name, stageById[c.stage]?.name]));
+    const rows = [["Email", "First name", "Full name", "Stage", "Type"]];
+    audience().forEach((c) => rows.push([c.email, firstName(c.name), c.name, stageById[c.stage]?.name, LEAD_TYPES[c.type] || ""]));
     download(`email-list-${dayKey()}.csv`, toCsv(rows), "text/csv");
   };
 }
@@ -1156,6 +1314,7 @@ function buildSystem() {
       .filter((c) => isOpen(c) && c.followUp && c.followUp <= dayKey())
       .map((c) => `- ${c.name} (${stageById[c.stage].name}, follow-up ${c.followUp})${c.notes ? `: ${c.notes.slice(0, 200)}` : ""}`);
     lines.push(`CRM pipeline: ${counts}.`);
+    lines.push(`Lead tags: ${cs.filter((c) => c.type === "direct").length} direct clients, ${cs.filter((c) => c.type === "partner").length} partners, ${cs.filter((c) => !LEAD_TYPES[c.type]).length} untagged.`);
     lines.push(due.length ? `Follow-ups due today or overdue:\n${due.join("\n")}` : "No CRM follow-ups are due today.");
   }
   if (w.whatsapp) {
