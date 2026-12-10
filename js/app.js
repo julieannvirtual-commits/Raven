@@ -1231,6 +1231,13 @@ function bindCrm() {
         );
       }),
   );
+  $("bulkOptIn").onclick = () => {
+    const n = selectedLeads.size;
+    if (!n || !confirm(`Mark ${n} lead${n === 1 ? "" : "s"} as opted in to marketing emails?\n\nOnly do this for people who agreed to get your emails.`)) return;
+    bulkApply((c) => (c.consent = true), (n) => `${n} lead${n === 1 ? "" : "s"} marked as opted in`);
+  };
+  $("bulkOptOut").onclick = () =>
+    bulkApply((c) => (c.consent = false), (n) => `${n} lead${n === 1 ? "" : "s"} marked as not opted in`);
   $("bulkStage").onchange = (e) => {
     const st = e.target.value;
     e.target.value = "";
