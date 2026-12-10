@@ -167,12 +167,15 @@ const save = () => {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     warnedFull = false;
+    return true;
   } catch (e) {
     // the browser's storage is full (pictures take the most room)
     if (!warnedFull) toast("Raven's storage in this browser is full, so the last change wasn't saved. Remove some pictures or old campaigns.");
     warnedFull = true;
+    return false;
   }
 };
+const FULL_MSG = "Raven's storage in this browser is full, so that change wasn't saved. Remove some pictures or old campaigns, then try again.";
 
 // ---------- Helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -202,15 +205,21 @@ const curData = () => state.workspaces[state.active];
 
 function toast(msg, undo) {
   const t = $("toast");
+  const hide = () => {
+    t.classList.remove("show", "has-action");
+    t.querySelector(".toast-undo")?.remove(); // a hidden Undo must never be clickable
+  };
   t.replaceChildren(msg);
-  if (undo)
+  if (undo) {
+    let used = false;
     t.append(
-      el("button", { class: "toast-undo", type: "button", onclick: () => { t.classList.remove("show"); undo(); } }, "Undo"),
+      el("button", { class: "toast-undo", type: "button", onclick: () => { if (used) return; used = true; hide(); undo(); } }, "Undo"),
     );
+  }
   t.classList.toggle("has-action", !!undo);
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), undo ? 6000 : 2400);
+  toast._t = setTimeout(hide, undo ? 6000 : 2400);
 }
 
 function el(tag, props = {}, ...children) {
@@ -645,9 +654,14 @@ const LEAD_TYPES = { direct: "Direct client", partner: "Partner" };
 function setConsent(list, on) {
   const before = list.map((c) => [c, c.consent]);
   list.forEach((c) => (c.consent = on));
-  save();
+  if (!save()) {
+    before.forEach(([c, v]) => (c.consent = v));
+    renderCrm();
+    return toast(FULL_MSG);
+  }
   renderCrm();
   const n = list.length;
+  if (!n) return;
   toast(n === 1 ? `${list[0].name} ${on ? "opted in" : "opted out"}` : `${n} leads ${on ? "opted in" : "opted out"}`, () => {
     before.forEach(([c, v]) => (c.consent = v));
     save();
@@ -728,8 +742,13 @@ function renderBulk() {
 function bulkApply(fn, msg) {
   const list = crm().contacts.filter((c) => selectedLeads.has(c.id));
   if (!list.length) return;
+  const before = list.map((c) => ({ ...c }));
   list.forEach(fn);
-  save();
+  if (!save()) {
+    list.forEach((c, i) => Object.assign(c, before[i]));
+    renderCrm();
+    return toast(FULL_MSG);
+  }
   renderCrm();
   toast(msg(list.length));
 }
@@ -992,6 +1011,11 @@ function updateCount() {
   const inGroup = crm().contacts.filter(inAudienceGroup).length;
   const n = audience().length;
   const untagged = t ? crm().contacts.filter((c) => c.email && c.consent && (a === "all" || c.stage === a) && !LEAD_TYPES[c.type]).length : 0;
+  const leftOut = crm().contacts.filter((c) => inAudienceGroup(c) && !c.consent);
+  const fix = $("cOptInAll");
+  fix.hidden = !leftOut.length;
+  fix.textContent = `✓ Opt in these ${leftOut.length}`;
+  fix.onclick = () => setConsent(leftOut, true);
   $("cCount").textContent =
     `${n} ${t === "direct" ? "direct client" : t === "partner" ? "partner" : "recipient"}${n === 1 ? "" : "s"} who opted in` +
     (inGroup > n ? ` · ${inGroup - n} without opt-in left out` : "") +

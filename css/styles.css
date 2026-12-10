@@ -517,7 +517,11 @@ tr.clickable:hover td { background: var(--panel-2); }
 .btn.opt-in { background: #2f9e63; border-color: #2f9e63; color: #fff; }
 .btn.opt-in:hover { filter: brightness(1.08); }
 .btn.opt-out { background: var(--panel); border: 1px solid var(--line); color: inherit; }
-.toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+.toast.has-action { display: flex; align-items: center; gap: 14px; }
+.toast.show.has-action { pointer-events: auto; }
+.count-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.count-row .small-btn { padding: 5px 12px; font-size: 0.82rem; }
+.count-row .small-btn[hidden] { display: none; }
 .toast-undo { background: none; border: 0; color: var(--butter); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
 .ktop { display: flex; align-items: flex-start; gap: 7px; }
 .sel-box { width: 17px; height: 17px; margin: 1px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
