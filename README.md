@@ -22,6 +22,10 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
   - **Leads** list with search, stage filter, CSV import and export.
   - **Sales**: totals this month and this year, open pipeline value, close rate, and a list of signed clients.
   - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it, then open a personalized email for each person in your inbox, copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
+    - The message editor has the usual formatting: paragraph or heading, font, size, bold, italic, underline, strikethrough, text and highlight colour, bullets and numbering, indent, alignment, links (Ctrl+K), pictures from your computer or a web address, a divider line, the {first_name} field, clear formatting, undo and redo. Pasting from Word or Google Docs keeps simple formatting.
+    - **Draft with Raven** can use pictures you add (describe each one, e.g. "our logo"); Raven places them where they fit or where you say, and can use bold, links and bullets.
+    - **Open email** copies each person's formatted email and opens a blank email to them: paste it into the message and press Send. **Copy formatted email** and **Download HTML** are for email marketing services.
+    - Pictures from your computer are shrunk to at most 1000px and kept inside the email. Some email apps don't show pictures pasted this way, so send yourself a test first; a picture's web address (https://…) is the most reliable.
 - **Email shortcuts**: each workspace shows its inbox on the dashboard. Choose Gmail, Outlook or your computer's mail app in Settings. Your personal email is entered in Settings so it isn't stored in the code.
 - **Files in every workspace**, with two sections:
   - **Documents**: PDFs, Word files, spreadsheets, scans. Shown as a list.

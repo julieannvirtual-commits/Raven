@@ -248,11 +248,23 @@
                 </div>
                 <label>Send to<select id="cAudience"></select><small class="muted" id="cCount"></small></label>
                 <div class="row-form">
-                  <input id="cDraftPrompt" placeholder="Tell Raven what this email is about…" />
+                  <input id="cDraftPrompt" placeholder="Tell Raven what this email is about, e.g. “put our logo at the top”…" />
                   <button class="btn ghost" type="button" id="cDraftBtn">✨ Draft with Raven</button>
                 </div>
+                <div class="draft-images">
+                  <div class="row-gap">
+                    <label class="btn ghost file-btn">🖼 Add pictures for Raven<input type="file" id="cDraftImgFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden /></label>
+                    <button class="link-btn" type="button" id="cDraftImgUrl">or use a picture's web address</button>
+                  </div>
+                  <ul class="draft-img-list" id="cDraftImgs"></ul>
+                  <p class="muted small" id="cDraftImgHint" hidden>Describe each picture so Raven knows where it fits. Raven places them as your instructions say.</p>
+                </div>
                 <label>Subject<input id="cSubject" /></label>
-                <label>Message <small class="muted">Use {first_name} to greet each person by name</small><textarea id="cBody" rows="10"></textarea></label>
+                <div class="rt-field">
+                  <span class="rt-label" id="cBodyLabel">Message <small class="muted">Use {first_name} to greet each person by name</small></span>
+                  <div class="rt-toolbar" id="cToolbar" role="toolbar" aria-label="Formatting" aria-controls="cBody"></div>
+                  <div class="rt-area" id="cBody" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="cBodyLabel" spellcheck="true"></div>
+                </div>
                 <label>Footer <small class="muted">(added to every email)</small><textarea id="cFooter" rows="4"></textarea></label>
                 <div class="notice">Credit repair marketing rules: only email people who opted in, include your mailing address and a way to unsubscribe, and never promise to remove accurate items or guarantee a score increase.</div>
                 <div class="row-gap">
@@ -260,6 +272,8 @@
                   <button class="btn ghost" type="button" id="cPrepare">Send one by one</button>
                   <button class="btn ghost" type="button" id="cBcc">Copy email list</button>
                   <button class="btn ghost" type="button" id="cExport" title="Upload to an email marketing service">Export list (CSV)</button>
+                  <button class="btn ghost" type="button" id="cCopyHtml" title="Copy the formatted email, to paste into Gmail, Outlook or an email service">Copy formatted email</button>
+                  <button class="btn ghost" type="button" id="cHtml" title="For email marketing services that take HTML">Download HTML</button>
                 </div>
                 <ul class="send-list" id="sendList"></ul>
               </div>

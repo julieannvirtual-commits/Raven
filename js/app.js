@@ -1,5 +1,6 @@
 // Raven — personal AI assistant portal. All data lives in this browser (localStorage + IndexedDB for files).
 import { initFiles, refresh as refreshFiles } from "./files.js";
+import { createEditor, textToHtml, htmlToText, emailHtml, escapeHtml, draftToHtml, fileToImage } from "./editor.js";
 import { initWhatsApp, render as renderWhatsApp, latestForAssistant } from "./whatsapp.js";
 
 const STORE_KEY = "raven.v1";
@@ -161,7 +162,17 @@ function load() {
 }
 
 let state = load();
-const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+let warnedFull = false;
+const save = () => {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    warnedFull = false;
+  } catch (e) {
+    // the browser's storage is full (pictures take the most room)
+    if (!warnedFull) toast("Raven's storage in this browser is full, so the last change wasn't saved. Remove some pictures or old campaigns.");
+    warnedFull = true;
+  }
+};
 
 // ---------- Helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -804,6 +815,47 @@ function audience() {
   return crm().contacts.filter((c) => c.consent && c.email && (a === "all" || c.stage === a));
 }
 const mergeText = (t, c) => t.replaceAll("{first_name}", firstName(c?.name)).replaceAll("{name}", c?.name || "there");
+const mergeHtml = (h, c) => h.replaceAll("{first_name}", escapeHtml(firstName(c?.name))).replaceAll("{name}", escapeHtml(c?.name || "there"));
+let bodyEditor; // the formatted message editor, made in init
+let draftImages = []; // pictures given to Raven for the draft: { src, alt, width }
+
+function renderDraftImages() {
+  $("cDraftImgHint").hidden = !draftImages.length;
+  $("cDraftImgs").replaceChildren(
+    ...draftImages.map((im, i) => {
+      const alt = el("input", { value: im.alt || "", placeholder: "What is this picture? e.g. our logo", "aria-label": `Description of picture ${i + 1}` });
+      alt.oninput = () => (im.alt = alt.value);
+      return el("li", {},
+        el("img", { src: im.src, alt: "" }),
+        el("span", { class: "muted small" }, `${i + 1}`),
+        alt,
+        el("button", { class: "btn ghost", type: "button", title: "Put this picture in the message where the cursor is", onclick: () => bodyEditor.insertImage(im) }, "Insert"),
+        el("button", { class: "x", type: "button", title: "Remove picture", onclick: () => { draftImages.splice(i, 1); renderDraftImages(); } }, "✕"));
+    }),
+  );
+}
+
+// Puts a formatted email on the clipboard (with a plain text copy for apps that can't take formatting)
+async function copyRich(html) {
+  const text = htmlToText(html);
+  if (window.ClipboardItem && navigator.clipboard?.write) {
+    await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
+    return true;
+  }
+  // older browsers: copy a selection of the rendered email
+  const box = el("div", { style: { position: "fixed", left: "-9999px", top: "0" } });
+  box.innerHTML = html;
+  document.body.append(box);
+  const r = document.createRange();
+  r.selectNodeContents(box);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  const ok = document.execCommand("copy");
+  sel.removeAllRanges();
+  box.remove();
+  return ok;
+}
 
 function defaultFooter() {
   return `—\nDispute Hub Blue\n${state.settings.address || "[Add your business mailing address in Settings]"}\nDon't want these emails? Reply UNSUBSCRIBE and we'll take you off the list.`;
@@ -863,7 +915,9 @@ function loadCampaign(c) {
   if (c?.from) $("cFrom").value = c.from;
   $("cAudience").value = c?.audience || "all";
   $("cSubject").value = c?.subject || "";
-  $("cBody").value = c?.body || "";
+  bodyEditor.setHtml(c?.bodyHtml || textToHtml(c?.body || ""));
+  draftImages = (c?.images || []).map((im) => ({ ...im }));
+  renderDraftImages();
   $("cFooter").value = c?.footer || defaultFooter();
   $("cDraftPrompt").value = "";
   $("sendList").replaceChildren();
@@ -882,7 +936,9 @@ function saveCampaign(quiet) {
     from: $("cFrom").value,
     audience: $("cAudience").value,
     subject: $("cSubject").value,
-    body: $("cBody").value,
+    bodyHtml: bodyEditor.getHtml(),
+    images: draftImages.map((im) => ({ ...im })),
+    body: htmlToText(bodyEditor.getHtml()),
     footer: $("cFooter").value,
     updated: Date.now(),
   });
@@ -894,18 +950,25 @@ function saveCampaign(quiet) {
 }
 
 function prepareSend() {
-  if (!$("cSubject").value.trim() || !$("cBody").value.trim()) return toast("Add a subject and message first");
+  if (!$("cSubject").value.trim() || bodyEditor.isEmpty()) return toast("Add a subject and message first");
   const list = audience();
   if (!list.length) return toast("No one in this group has opted in to emails yet");
   const camp = saveCampaign(true);
   $("sendList").replaceChildren(
-    el("li", { class: "muted small" }, "Click each person to open their personalized email. Check it, then press Send in your email."),
+    el("li", { class: "muted small" }, "Click Open email for each person. Raven copies their formatted, personalized email and opens a new email to them: click in the message area, paste (Ctrl+V, or ⌘V on a Mac), check it, then press Send."),
     ...list.map((c) => {
       const done = camp.sent.includes(c.id);
       const btn = el("button", { class: "btn ghost", type: "button" }, done ? "Opened ✓" : "Open email");
       const li = el("li", { class: done ? "done" : "" }, el("span", {}, `${c.name} · ${c.email}`), btn);
-      btn.onclick = () => {
-        window.open(composeUrl(camp.from, c.email, mergeText(camp.subject, c), `${mergeText(camp.body, c)}\n\n${camp.footer}`), "_blank", "noopener");
+      btn.onclick = async () => {
+        const html = emailHtml(mergeHtml(camp.bodyHtml || textToHtml(camp.body), c), camp.footer);
+        let copied = false;
+        try { copied = await copyRich(html); } catch {}
+        // with the formatted email on the clipboard, open a blank message to paste it into;
+        // if copying isn't allowed, fall back to the plain text version in the email itself
+        const body = copied ? "" : `${htmlToText(html)}`;
+        window.open(composeUrl(camp.from, c.email, mergeText(camp.subject, c), body), "_blank", "noopener");
+        toast(copied ? `Formatted email for ${firstName(c.name)} copied. Paste it into the message.` : "Couldn't copy the formatting, so the email opened as plain text.");
         if (!camp.sent.includes(c.id)) camp.sent.push(c.id);
         save();
         li.classList.add("done");
@@ -930,13 +993,21 @@ async function draftCampaign() {
       "Follow the Credit Repair Organizations Act and FTC rules: never promise to remove accurate negative information, never guarantee a credit score increase or a timeline, never suggest a new credit identity or disputing accurate items.",
       "Warm, clear and short (under 180 words), with one clear call to action. Greet the reader with {first_name}.",
       "Do not write a footer, signature address or unsubscribe line; those are added automatically.",
+      "You may format the body: **bold**, *italic*, [link text](https://address) for links, lines starting with \"- \" for bullets. Only use web addresses the user gave you.",
+      ...(draftImages.length
+        ? [
+            "The user gave you these pictures to use in the email:",
+            ...draftImages.map((im, i) => `${i + 1}. ${im.alt || "(no description)"}`),
+            "Place a picture by writing {{image:N}} alone on its own line, with blank lines around it, where it fits best (for example a logo at the top, a photo next to what it shows). Follow the user's instructions about pictures; if they say nothing, use each picture once where it fits.",
+          ]
+        : []),
       "Reply in exactly this format:\nSUBJECT: <subject line>\n\n<email body>",
     ].join("\n");
     const text = await askClaude(system, [{ role: "user", content: about }]);
     if (!text) return toast("Raven couldn't draft that one. Try rewording it.");
     const m = text.match(/^\s*SUBJECT:\s*(.+)\n+([\s\S]*)$/i);
     if (m) $("cSubject").value = m[1].trim();
-    $("cBody").value = (m ? m[2] : text).trim();
+    bodyEditor.setHtml(draftToHtml((m ? m[2] : text).trim(), draftImages));
     if (!$("cName").value) $("cName").value = about.slice(0, 50);
     toast("Draft ready. Read it over before sending.");
   } catch (err) {
@@ -1347,6 +1418,47 @@ initFiles({
   // in Dispute Hub Blue, suggest client names as folders
   folderSuggestions: () => (cur().crm ? crm().contacts.map((c) => c.name) : []),
 });
+bodyEditor = createEditor({
+  toolbar: $("cToolbar"),
+  area: $("cBody"),
+  el,
+  toast,
+  mergeFields: [["First name", "{first_name}"], ["Full name", "{name}"]],
+});
+$("cDraftImgFile").onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  for (const f of files) {
+    try {
+      draftImages.push(await fileToImage(f));
+    } catch (err) {
+      toast(err.message || `Couldn't open ${f.name}`);
+    }
+  }
+  renderDraftImages();
+};
+$("cDraftImgUrl").onclick = () => {
+  const url = prompt("Picture's web address (must start with https://):", "https://");
+  if (!url || !/^https:\/\/\S+$/.test(url.trim())) return url && toast("The address must start with https://");
+  const alt = prompt("What is this picture? (e.g. our logo)", "") || "";
+  draftImages.push({ src: url.trim(), alt });
+  renderDraftImages();
+};
+$("cCopyHtml").onclick = async () => {
+  if (bodyEditor.isEmpty()) return toast("Write the message first");
+  try {
+    await copyRich(emailHtml(bodyEditor.getHtml(), $("cFooter").value));
+    toast("Formatted email copied. {first_name} stays as it is, for your email service to fill in.");
+  } catch {
+    toast("This browser wouldn't copy it. Try Download HTML instead.");
+  }
+};
+$("cHtml").onclick = () => {
+  if (bodyEditor.isEmpty()) return toast("Write the message first");
+  const subject = $("cSubject").value.trim() || "Email";
+  const page = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head><body>${emailHtml(bodyEditor.getHtml(), $("cFooter").value)}</body></html>`;
+  download(`${subject.replace(/[^\w -]+/g, "").slice(0, 60) || "email"}.html`, page, "text/html");
+};
 initWhatsApp({
   state: () => state,
   save,
