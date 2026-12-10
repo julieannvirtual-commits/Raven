@@ -207,7 +207,9 @@
           <span class="bulk-actions" id="bulkActions">
             <button class="btn opt-in" type="button" id="bulkOptIn">✓ Opt in</button>
             <button class="btn opt-out" type="button" id="bulkOptOut">✕ Opt out</button>
-            <select id="bulkType" aria-label="Tag selected leads"><option value="">Tag…</option><option value="direct">Direct client</option><option value="partner">Partner</option><option value="none">Remove tag</option></select>
+            <select id="bulkType" aria-label="Tag selected leads"><option value="">Tag…</option><option value="direct">Direct client</option><option value="referral">Partner referral</option><option value="partner">Partner</option><option value="none">Remove tag</option></select>
+            <select id="bulkStatus" aria-label="Set status of selected leads"><option value="">Status…</option><option value="lead">Lead</option><option value="active">Active client</option><option value="paused">Paused</option><option value="nonpay">Non-payment</option></select>
+            <select id="bulkRep" aria-label="Assign selected leads"><option value="">Assign…</option></select>
             <select id="bulkStage" aria-label="Move selected leads to a stage"><option value="">Move to…</option></select>
             <button class="btn ghost danger" type="button" id="bulkDelete">Delete</button>
             <button class="link-btn" type="button" id="bulkClear">Clear</button>
@@ -226,14 +228,16 @@
               <div class="row-gap">
                 <input type="search" id="leadSearch" placeholder="Search…" class="w-auto" />
                 <select id="leadStage"><option value="">All stages</option></select>
-                <select id="leadType"><option value="">All tags</option><option value="direct">Direct clients</option><option value="partner">Partners</option><option value="none">No tag</option></select>
+                <select id="leadType"><option value="">All tags</option><option value="direct">Direct clients</option><option value="referral">Partner referrals</option><option value="partner">Partners</option><option value="none">No tag</option></select>
+                <select id="leadStatus"><option value="">All statuses</option><option value="lead">Leads</option><option value="active">Active clients</option><option value="paused">Paused</option><option value="nonpay">Non-payment</option></select>
+                <select id="leadRep"><option value="">All reps</option></select>
                 <button class="btn ghost" id="leadCsv" type="button">Export CSV</button>
                 <label class="btn ghost file-btn" title="Columns: name, email, phone, source, stage, value, notes, opt-in, type (direct or partner)">Import CSV<input type="file" id="leadImport" accept=".csv,text/csv" hidden /></label>
               </div>
             </div>
             <div class="table-scroll">
             <table class="log">
-              <thead><tr><th class="sel-col"><input type="checkbox" class="sel-box" id="leadAll" aria-label="Select all leads shown" /></th><th>Name</th><th>Tag</th><th>Contact</th><th>Source</th><th>Stage</th><th>Value</th><th>Follow-up</th><th>Emails</th></tr></thead>
+              <thead><tr><th class="sel-col"><input type="checkbox" class="sel-box" id="leadAll" aria-label="Select all leads shown" /></th><th>Name</th><th>Tag</th><th>Status</th><th>Rep</th><th>Contact</th><th>Stage</th><th>Last activity</th><th>Follow-up</th><th>Emails</th></tr></thead>
               <tbody id="leadBody"></tbody>
             </table>
             </div>
@@ -263,9 +267,10 @@
                   <label>Send from<select id="cFrom"></select></label>
                 </div>
                 <div class="two">
-                  <label>Who is it for<select id="cType"><option value="">Direct clients and partners</option><option value="direct">Direct clients only</option><option value="partner">Partners only</option></select></label>
-                  <label>Stage<select id="cAudience"></select></label>
+                  <label>Who is it for<select id="cType"><option value="">Everyone</option><option value="clients">Direct clients + partner referrals</option><option value="direct">Direct clients only</option><option value="referral">Partner referrals only</option><option value="partner">Partners only</option></select></label>
+                  <label>Status<select id="cStatus"><option value="">Any status</option><option value="lead">Leads</option><option value="active">Active clients</option><option value="paused">Paused</option><option value="nonpay">Non-payment</option></select></label>
                 </div>
+                <label>Stage<select id="cAudience"></select></label>
                 <div class="count-row"><small class="muted" id="cCount"></small><button class="btn opt-in small-btn" type="button" id="cOptInAll" hidden></button></div>
                 <div class="row-form">
                   <input id="cDraftPrompt" placeholder="Tell Raven what this email is about, e.g. “put our logo at the top”…" />
@@ -447,38 +452,60 @@
     </form>
   </dialog>
 
-  <!-- Lead dialog -->
-  <dialog id="leadDlg">
-    <form method="dialog" class="dialog-body">
-      <h2 id="leadDlgTitle">New lead</h2>
-      <div class="two">
-        <label>Full name<input id="lName" required /></label>
-        <label>Phone<input id="lPhone" type="tel" /></label>
-      </div>
-      <label>Email<input id="lEmail" type="email" /></label>
-      <div class="two">
-        <label>Stage<select id="lStageSel"></select></label>
-        <label>Tag<select id="lType"><option value="">No tag</option><option value="direct">Direct client</option><option value="partner">Partner</option></select></label>
-      </div>
-      <label>Deal value ($)<input id="lValue" type="number" min="0" step="1" /></label>
-      <div class="two">
-        <label>Source<input id="lSource" list="sourceList" placeholder="Referral, Facebook…" /></label>
-        <label>Next follow-up<input id="lFollow" type="date" /></label>
-      </div>
-      <datalist id="sourceList">
-        <option value="Referral"></option><option value="Facebook"></option><option value="Instagram"></option>
-        <option value="TikTok"></option><option value="Google"></option><option value="Website"></option><option value="Event"></option>
-      </datalist>
-      <label class="check"><input type="checkbox" id="lConsent" /> OK to send marketing emails (they opted in)</label>
-      <label>Notes<textarea id="lNotes" rows="3"></textarea></label>
-      <div class="dialog-actions">
-        <button type="button" class="btn ghost danger" id="lDelete">Delete</button>
-        <button type="button" class="btn ghost" id="lEmailBtn">✉️ Email</button>
-        <span class="push-right"></span>
-        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
-        <button class="btn accent" value="save">Save</button>
-      </div>
-    </form>
+  <!-- Lead record -->
+  <dialog id="leadDlg" class="lead-dlg">
+    <div class="lead-record">
+      <form method="dialog" class="dialog-body lead-details" id="leadForm">
+        <div class="lead-head">
+          <h2 id="leadDlgTitle">New lead</h2>
+          <div class="lead-pills" id="lPills"></div>
+        </div>
+        <div class="stage-block" id="lStages" role="group" aria-label="Opportunity stage"></div>
+        <select id="lStageSel" hidden></select>
+        <div class="two">
+          <label>Full name<input id="lName" required /></label>
+          <label>Phone<input id="lPhone" type="tel" /></label>
+        </div>
+        <label>Email<input id="lEmail" type="email" /></label>
+        <div class="two">
+          <label>Status<select id="lStatus"><option value="lead">Lead</option><option value="active">Active client</option><option value="paused">Paused</option><option value="nonpay">Non-payment</option></select></label>
+          <label>Tag<select id="lType"><option value="">No tag</option><option value="direct">Direct client</option><option value="referral">Partner referral</option><option value="partner">Partner</option></select></label>
+        </div>
+        <label id="lRefWrap">Referred by (partner)<input id="lRefBy" list="partnerList" placeholder="Partner's name" /></label>
+        <div class="two">
+          <label>Assigned rep<input id="lRep" list="repList" placeholder="Who handles this lead" /></label>
+          <label>Deal value ($)<input id="lValue" type="number" min="0" step="1" /></label>
+        </div>
+        <div class="two">
+          <label>Source<input id="lSource" list="sourceList" placeholder="Facebook, Website…" /></label>
+          <label>Next follow-up<input id="lFollow" type="date" /></label>
+        </div>
+        <datalist id="sourceList">
+          <option value="Partner referral"></option><option value="Facebook"></option><option value="Instagram"></option>
+          <option value="TikTok"></option><option value="Google"></option><option value="Website"></option><option value="Event"></option>
+        </datalist>
+        <datalist id="repList"></datalist>
+        <datalist id="partnerList"></datalist>
+        <div class="opt-row"><span>Marketing emails</span><span id="lOpt"></span><input type="checkbox" id="lConsent" hidden /></div>
+        <div class="dialog-actions">
+          <button type="button" class="btn ghost danger" id="lDelete">Delete</button>
+          <button type="button" class="btn ghost" id="lEmailBtn">✉️ Email</button>
+          <span class="push-right"></span>
+          <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+          <button class="btn accent" value="save">Save</button>
+        </div>
+      </form>
+      <section class="lead-activity" aria-label="Activity">
+        <div class="act-tabs" id="actTabs" role="tablist">
+          <button type="button" data-act="all" role="tab">Activity</button>
+          <button type="button" data-act="conv" role="tab">Conversations</button>
+          <button type="button" data-act="tasks" role="tab">Tasks</button>
+          <button type="button" data-act="notes" role="tab">Notes</button>
+        </div>
+        <div id="actForm" class="act-form"></div>
+        <ul class="timeline" id="actList"></ul>
+      </section>
+    </div>
   </dialog>
 
   <!-- File preview dialog -->

@@ -155,6 +155,13 @@ function load() {
       }
       s.migrations.push("links-2");
     }
+    if (!s.migrations.includes("crm-activity-1")) {
+      for (const c of s.crm?.contacts || []) {
+        if (c.notes && c.notes.trim()) (c.activity ||= []).push({ id: Math.random().toString(36).slice(2, 10), t: c.created || Date.now(), k: "note", x: c.notes.trim() });
+        delete c.notes;
+      }
+      s.migrations.push("crm-activity-1");
+    }
     return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm }, whatsapp: { ...base.whatsapp, ...s.whatsapp } };
   } catch {
     return defaultState();
@@ -648,14 +655,50 @@ const firstName = (n) => (n || "").trim().split(/\s+/)[0] || "there";
 const crm = () => state.crm;
 const isOpen = (c) => !stageById[c.stage]?.won && c.stage !== "lost";
 let crmView = "pipeline";
-let editingLead = null;
+let editingLead = null; // the lead open in the record window (a new one isn't in the list until Save)
+let leadIsNew = false;
+let actTab = "all";
+let actPreset = null;
 const selectedLeads = new Set();
-const LEAD_TYPES = { direct: "Direct client", partner: "Partner" };
+const LEAD_TYPES = { direct: "Direct client", referral: "Partner referral", partner: "Partner" };
+const STATUSES = { lead: "Lead", active: "Active client", paused: "Paused", nonpay: "Non-payment" };
+const CONV_KINDS = { call: "📞 Call", email: "✉️ Email", text: "💬 Text", whatsapp: "🟢 WhatsApp", meeting: "🤝 Meeting", other: "• Other" };
+const ACT_ICON = { call: "📞", email: "✉️", text: "💬", whatsapp: "🟢", meeting: "🤝", other: "•", note: "📝", task: "☑️", sys: "•" };
+// a lead in a won stage with no status set counts as an active client
+const statusOf = (c) => c.status || (stageById[c.stage]?.won ? "active" : "lead");
+const isConv = (a) => a.k in CONV_KINDS;
+const openTasks = (c) => (c.tasks || []).filter((t) => !t.done);
+const lastAct = (c) => (c.activity || []).reduce((m, a) => (a.k !== "sys" && (!m || a.t > m.t) ? a : m), null);
+const shortDate = (t) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
+const stamp = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const initials = (n) => (n || "").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+function logAct(c, k, x, extra = {}) {
+  (c.activity ||= []).push({ ...(k === "sys" ? {} : { id: uid() }), t: Date.now(), k, x, ...extra });
+}
+
+// everyone who has been assigned a lead or logged something, plus you
+function reps() {
+  const set = new Set();
+  if (state.settings.name) set.add(state.settings.name.trim());
+  for (const c of crm().contacts) {
+    if (c.rep) set.add(c.rep);
+    for (const t of c.tasks || []) if (t.rep) set.add(t.rep);
+  }
+  set.delete("");
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
 function setConsent(list, on) {
-  const before = list.map((c) => [c, c.consent]);
-  list.forEach((c) => (c.consent = on));
+  const before = list.map((c) => [c, c.consent, (c.activity || []).length]);
+  const changed = list.filter((c) => !!c.consent !== on);
+  changed.forEach((c) => {
+    c.consent = on;
+    logAct(c, "sys", on ? "Opted in to marketing emails" : "Opted out of marketing emails");
+  });
+  const undo = () => before.forEach(([c, v, n]) => ((c.consent = v), c.activity && (c.activity.length = n)));
   if (!save()) {
-    before.forEach(([c, v]) => (c.consent = v));
+    undo();
     renderCrm();
     return toast(FULL_MSG);
   }
@@ -663,7 +706,7 @@ function setConsent(list, on) {
   const n = list.length;
   if (!n) return;
   toast(n === 1 ? `${list[0].name} ${on ? "opted in" : "opted out"}` : `${n} leads ${on ? "opted in" : "opted out"}`, () => {
-    before.forEach(([c, v]) => (c.consent = v));
+    undo();
     save();
     renderCrm();
   });
@@ -677,6 +720,11 @@ const optSwitch = (c) =>
     el("button", { type: "button", class: c.consent ? "" : "on out", "aria-pressed": String(!c.consent), onclick: () => c.consent && setConsent([c], false) }, "Opt out"),
   );
 const typeTag = (c) => (LEAD_TYPES[c.type] ? el("span", { class: `tag-pill ${c.type}` }, LEAD_TYPES[c.type]) : null);
+const statusTag = (c, always) => {
+  const s = statusOf(c);
+  return s === "lead" && !always ? null : el("span", { class: `status-pill ${s}` }, STATUSES[s]);
+};
+const repChip = (c) => (c.rep ? el("span", { class: "rep-chip", title: `Assigned to ${c.rep}` }, initials(c.rep)) : null);
 const selBox = (c) =>
   el("input", {
     type: "checkbox",
@@ -704,6 +752,7 @@ function renderCrm() {
   document.querySelectorAll(".crm-view").forEach((v) => v.classList.toggle("active", v.id === `crm-${crmView}`));
   const ids = new Set(crm().contacts.map((c) => c.id));
   for (const id of selectedLeads) if (!ids.has(id)) selectedLeads.delete(id);
+  fillRepSelects();
   renderKanban();
   renderLeads();
   renderBulk();
@@ -711,16 +760,32 @@ function renderCrm() {
   renderEmail();
 }
 
+function fillRepSelects() {
+  const list = reps();
+  const key = list.join("|");
+  if (fillRepSelects.key === key) return;
+  fillRepSelects.key = key;
+  const keep = $("leadRep").value;
+  $("leadRep").replaceChildren(el("option", { value: "" }, "All reps"), el("option", { value: "none" }, "No one assigned"), ...list.map((r) => el("option", { value: r }, r)));
+  $("leadRep").value = keep;
+  $("bulkRep").replaceChildren(el("option", { value: "" }, "Assign…"), ...list.map((r) => el("option", { value: r }, r)), el("option", { value: "-" }, "No one"));
+  $("repList").replaceChildren(...list.map((r) => el("option", { value: r })));
+}
+
 // the filtered list on the Leads tab
 function filteredLeads() {
   const q = $("leadSearch").value.trim().toLowerCase();
   const sf = $("leadStage").value;
   const tf = $("leadType").value;
+  const st = $("leadStatus").value;
+  const rf = $("leadRep").value;
   return crm().contacts.filter(
     (c) =>
       (!sf || c.stage === sf) &&
       (!tf || (tf === "none" ? !LEAD_TYPES[c.type] : c.type === tf)) &&
-      (!q || [c.name, c.email, c.phone, c.source, c.notes, LEAD_TYPES[c.type] || ""].join(" ").toLowerCase().includes(q)),
+      (!st || statusOf(c) === st) &&
+      (!rf || (rf === "none" ? !c.rep : c.rep === rf)) &&
+      (!q || [c.name, c.email, c.phone, c.source, c.rep, c.refBy, LEAD_TYPES[c.type] || ""].join(" ").toLowerCase().includes(q)),
   );
 }
 
@@ -742,10 +807,13 @@ function renderBulk() {
 function bulkApply(fn, msg) {
   const list = crm().contacts.filter((c) => selectedLeads.has(c.id));
   if (!list.length) return;
-  const before = list.map((c) => ({ ...c }));
+  const before = list.map((c) => [{ ...c }, (c.activity || []).length]);
   list.forEach(fn);
   if (!save()) {
-    list.forEach((c, i) => Object.assign(c, before[i]));
+    list.forEach((c, i) => {
+      Object.assign(c, before[i][0]);
+      if (c.activity) c.activity.length = before[i][1];
+    });
     renderCrm();
     return toast(FULL_MSG);
   }
@@ -754,8 +822,21 @@ function bulkApply(fn, msg) {
 }
 
 function moveStage(c, stage) {
+  if (c.stage === stage) return;
   c.stage = stage;
+  logAct(c, "sys", `Stage → ${stageById[stage].name}`);
   if (stageById[stage].won && !c.signed) c.signed = dayKey();
+  if (stageById[stage].won && (!c.status || c.status === "lead")) c.status = "active";
+}
+function setStatus(c, s) {
+  if (statusOf(c) === s && c.status) return;
+  c.status = s;
+  logAct(c, "sys", `Status → ${STATUSES[s]}`);
+}
+function setRep(c, r) {
+  if ((c.rep || "") === r) return;
+  c.rep = r;
+  logAct(c, "sys", r ? `Assigned to ${r}` : "No longer assigned");
 }
 
 function setStage(c, stage) {
@@ -802,6 +883,8 @@ function renderKanban() {
         ),
         ...items.map((c) => {
           const due = c.followUp && isOpen(c) ? c.followUp : "";
+          const tasks = openTasks(c);
+          const lateTask = tasks.some((t) => t.due && t.due < today);
           return el(
             "div",
             {
@@ -810,8 +893,15 @@ function renderKanban() {
               ondragstart: (e) => e.dataTransfer.setData("text/plain", c.id),
               onclick: () => openLead(c),
             },
-            el("div", { class: "ktop" }, selBox(c), el("div", { class: "kname" }, c.name)),
-            el("div", { class: "kmeta" }, typeTag(c), optSwitch(c)),
+            el("div", { class: "ktop" }, selBox(c), el("div", { class: "kname" }, c.name), repChip(c)),
+            el(
+              "div",
+              { class: "kmeta" },
+              typeTag(c),
+              statusTag(c),
+              tasks.length ? el("span", { class: `task-badge${lateTask ? " late" : ""}`, title: "Open tasks" }, `☑ ${tasks.length}`) : null,
+              optSwitch(c),
+            ),
             c.value ? el("div", { class: "muted small" }, money(c.value)) : null,
             due
               ? el("div", { class: `kdue${due < today ? " late" : due === today ? " today" : ""}` },
@@ -849,66 +939,303 @@ function renderLeads() {
   all.indeterminate = on > 0 && on < rows.length;
   $("leadEmpty").hidden = crm().contacts.length > 0;
   $("leadBody").replaceChildren(
-    ...rows.map((c) =>
-      el(
+    ...rows.map((c) => {
+      const last = lastAct(c);
+      const tasks = openTasks(c).length;
+      return el(
         "tr",
         { class: `clickable${selectedLeads.has(c.id) ? " selected" : ""}`, onclick: () => openLead(c) },
         el("td", { class: "sel-col", onclick: (e) => e.stopPropagation() }, selBox(c)),
         el("td", {}, el("strong", {}, c.name)),
         el("td", {}, typeTag(c)),
+        el("td", {}, statusTag(c, true)),
+        el("td", {}, c.rep || ""),
         el("td", {}, c.email || "", c.email && c.phone ? el("br") : null, c.phone ? el("span", { class: "muted" }, c.phone) : null),
-        el("td", {}, c.source || ""),
         el("td", {}, el("span", { class: `pill ${c.stage}` }, stageById[c.stage]?.name || c.stage)),
-        el("td", {}, c.value ? money(c.value) : ""),
+        el(
+          "td",
+          { class: "muted small" },
+          last ? `${shortDate(last.t)} · ${last.k === "note" ? "Note" : last.k === "task" ? "Task" : (CONV_KINDS[last.k] || "").replace(/^\S+\s/, "")}${last.d === "in" ? " (reply)" : ""}` : "",
+          tasks ? el("div", {}, `${tasks} open task${tasks === 1 ? "" : "s"}`) : null,
+        ),
         el("td", { class: c.followUp && isOpen(c) && c.followUp < today ? "late" : "" }, c.followUp || ""),
         el("td", {}, optSwitch(c)),
-      ),
-    ),
+      );
+    }),
   );
 }
 
-function openLead(c) {
-  editingLead = c || null;
+// ---- lead record ----
+
+function openLead(c, opts = {}) {
+  leadIsNew = !c;
+  editingLead = c || { id: uid(), created: Date.now(), activity: [], tasks: [] };
+  actTab = opts.tab || "all";
+  actPreset = opts.preset || null;
+  const l = editingLead;
   $("leadDlgTitle").textContent = c ? c.name : "New lead";
-  $("lName").value = c?.name || "";
-  $("lPhone").value = c?.phone || "";
-  $("lEmail").value = c?.email || "";
-  $("lStageSel").value = c?.stage || "new";
-  $("lType").value = c?.type || "";
-  $("lValue").value = c?.value || "";
-  $("lSource").value = c?.source || "";
-  $("lFollow").value = c?.followUp || "";
-  $("lConsent").checked = !!c?.consent;
-  $("lNotes").value = c?.notes || "";
+  $("lName").value = l.name || "";
+  $("lPhone").value = l.phone || "";
+  $("lEmail").value = l.email || "";
+  $("lStageSel").value = l.stage || "new";
+  $("lStatus").value = c ? statusOf(l) : "lead";
+  $("lType").value = l.type || "";
+  $("lRefBy").value = l.refBy || "";
+  $("lRep").value = l.rep || "";
+  $("lValue").value = l.value || "";
+  $("lSource").value = l.source || "";
+  $("lFollow").value = l.followUp || "";
+  $("lConsent").checked = !!l.consent;
   $("lDelete").hidden = !c;
-  $("lEmailBtn").hidden = !c?.email;
+  $("lEmailBtn").hidden = !l.email;
+  fillRepSelects.key = null;
+  fillRepSelects();
+  $("partnerList").replaceChildren(...crm().contacts.filter((x) => x.type === "partner").map((x) => el("option", { value: x.name })));
+  renderLeadHead();
+  renderActivity();
   $("leadDlg").returnValue = "";
   $("leadDlg").showModal();
+  if (opts.preset) $("actText")?.focus();
+}
+
+function renderLeadHead() {
+  const stage = $("lStageSel").value;
+  const idx = STAGES.findIndex((s) => s.id === stage);
+  $("lStages").replaceChildren(
+    ...STAGES.map((s, i) =>
+      el(
+        "button",
+        {
+          type: "button",
+          class: `stage-step${s.id === stage ? " on" : ""}${i < idx && s.id !== "lost" && stage !== "lost" ? " past" : ""}${s.won ? " won" : ""}${s.id === "lost" ? " lost" : ""}`,
+          "aria-pressed": String(s.id === stage),
+          onclick: () => {
+            $("lStageSel").value = s.id;
+            if (s.won && $("lStatus").value === "lead") $("lStatus").value = "active";
+            renderLeadHead();
+          },
+        },
+        s.name,
+      ),
+    ),
+  );
+  $("lRefWrap").hidden = $("lType").value !== "referral";
+  const on = $("lConsent").checked;
+  $("lOpt").replaceChildren(
+    el(
+      "span",
+      { class: "opt-switch", role: "group", "aria-label": "Marketing emails" },
+      el("button", { type: "button", class: on ? "on in" : "", "aria-pressed": String(on), onclick: () => (($("lConsent").checked = true), renderLeadHead()) }, "Opt in"),
+      el("button", { type: "button", class: on ? "" : "on out", "aria-pressed": String(!on), onclick: () => (($("lConsent").checked = false), renderLeadHead()) }, "Opt out"),
+    ),
+  );
+  const l = { stage, status: $("lStatus").value, type: $("lType").value };
+  $("lPills").replaceChildren(...[typeTag(l), statusTag(l, true)].filter(Boolean));
+}
+
+// changes in the activity panel are kept at once for a saved lead; a new lead keeps them until Save
+function commitActivity(msg) {
+  if (!leadIsNew) {
+    if (!save()) return toast(FULL_MSG), false;
+    renderCrm();
+  }
+  renderActivity();
+  if (msg) toast(msg);
+  return true;
+}
+
+function byInput() {
+  return el("input", { id: "actBy", list: "repList", placeholder: "By", value: crm().lastBy || state.settings.name || "", "aria-label": "Logged by" });
+}
+function rememberBy() {
+  const by = $("actBy")?.value.trim() || "";
+  crm().lastBy = by;
+  return by;
+}
+const nowLocal = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
+function renderActivity() {
+  const c = editingLead;
+  document.querySelectorAll("#actTabs [data-act]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.act === actTab);
+    b.setAttribute("aria-selected", String(b.dataset.act === actTab));
+  });
+  const counts = { conv: (c.activity || []).filter(isConv).length, tasks: openTasks(c).length, notes: (c.activity || []).filter((a) => a.k === "note").length };
+  document.querySelectorAll("#actTabs [data-act]").forEach((b) => {
+    const n = counts[b.dataset.act];
+    b.dataset.count = n ? String(n) : "";
+  });
+  const form = $("actForm");
+  const list = $("actList");
+
+  if (actTab === "conv") {
+    const p = actPreset || {};
+    actPreset = null;
+    const kind = el("select", { id: "actKind", "aria-label": "Type" }, ...Object.entries(CONV_KINDS).map(([k, v]) => el("option", { value: k }, v)));
+    kind.value = p.kind || "call";
+    const dir = el("select", { id: "actDir", "aria-label": "Direction" }, el("option", { value: "out" }, "We reached out"), el("option", { value: "in" }, "They replied / reached us"));
+    dir.value = p.dir || "out";
+    const when = el("input", { id: "actWhen", type: "datetime-local", value: nowLocal(), "aria-label": "When" });
+    const text = el("textarea", { id: "actText", rows: "3", placeholder: p.dir === "in" ? "Paste or sum up their reply…" : "What was said, what's next…" });
+    form.replaceChildren(
+      el("div", { class: "act-row" }, kind, dir),
+      text,
+      el("div", { class: "act-row" }, when, byInput(), el("button", { type: "button", class: "btn accent", onclick: addConversation }, "Add")),
+    );
+    if (p.camp) form.dataset.camp = p.camp;
+    else delete form.dataset.camp;
+  } else if (actTab === "tasks") {
+    form.replaceChildren(
+      el("input", { id: "actText", placeholder: "New task, e.g. Send the agreement", onkeydown: (e) => e.key === "Enter" && (e.preventDefault(), addTask()) }),
+      el(
+        "div",
+        { class: "act-row" },
+        el("input", { id: "actDue", type: "date", "aria-label": "Due date" }),
+        el("input", { id: "actBy", list: "repList", placeholder: "For who", value: c.rep || crm().lastBy || state.settings.name || "", "aria-label": "Task for" }),
+        el("button", { type: "button", class: "btn accent", onclick: addTask }, "Add task"),
+      ),
+    );
+  } else if (actTab === "notes") {
+    form.replaceChildren(
+      el("textarea", { id: "actText", rows: "3", placeholder: "Write a note…" }),
+      el("div", { class: "act-row" }, byInput(), el("button", { type: "button", class: "btn accent", onclick: addNote }, "Add note")),
+    );
+  } else form.replaceChildren();
+
+  if (actTab === "tasks") {
+    const tasks = [...(c.tasks || [])].sort((a, b) => a.done - b.done || (a.due || "9").localeCompare(b.due || "9"));
+    const today = dayKey();
+    list.replaceChildren(
+      ...(tasks.length
+        ? tasks.map((t) =>
+            el(
+              "li",
+              { class: `task-item${t.done ? " done" : ""}` },
+              el("input", { type: "checkbox", class: "sel-box", checked: t.done ? "" : null, "aria-label": `Done: ${t.x}`, onchange: (e) => toggleTask(t, e.target.checked) }),
+              el(
+                "div",
+                { class: "act-body" },
+                el("div", {}, t.x),
+                el(
+                  "div",
+                  { class: "act-meta" },
+                  t.due ? el("span", { class: !t.done && t.due < today ? "late" : !t.done && t.due === today ? "today" : "" }, `Due ${t.due === today ? "today" : fmtDate(`${t.due}T12:00`)}`) : null,
+                  t.rep ? el("span", {}, t.rep) : null,
+                  t.done && t.doneAt ? el("span", {}, `Done ${shortDate(t.doneAt)}`) : null,
+                ),
+              ),
+              el("button", { type: "button", class: "x", title: "Delete task", onclick: () => removeTask(t) }, "✕"),
+            ),
+          )
+        : [el("li", { class: "muted small empty" }, "No tasks yet.")]),
+    );
+    return;
+  }
+
+  const items = [...(c.activity || [])]
+    .filter((a) => (actTab === "conv" ? isConv(a) : actTab === "notes" ? a.k === "note" : true))
+    .sort((a, b) => b.t - a.t);
+  list.replaceChildren(
+    ...(items.length
+      ? items.map((a) =>
+          el(
+            "li",
+            { class: `act-item k-${a.k}${a.d === "in" ? " in" : ""}` },
+            el("span", { class: "act-icon", "aria-hidden": "true" }, ACT_ICON[a.k] || "•"),
+            el(
+              "div",
+              { class: "act-body" },
+              el(
+                "div",
+                { class: "act-meta" },
+                el("strong", {}, a.k === "note" ? "Note" : a.k === "sys" ? "Update" : a.k === "task" ? "Task" : CONV_KINDS[a.k].replace(/^\S+\s/, "")),
+                isConv(a) ? el("span", { class: `dir ${a.d === "in" ? "in" : "out"}` }, a.d === "in" ? "Replied" : "Sent") : null,
+                el("span", {}, stamp(a.t)),
+                a.by ? el("span", {}, a.by) : null,
+              ),
+              a.x ? el("div", { class: "act-text" }, a.x) : null,
+            ),
+            a.id && a.k !== "task" ? el("button", { type: "button", class: "x", title: "Delete", onclick: () => removeAct(a) }, "✕") : null,
+          ),
+        )
+      : [el("li", { class: "muted small empty" }, actTab === "conv" ? "No conversations yet." : actTab === "notes" ? "No notes yet." : "Nothing yet.")]),
+  );
+}
+
+function addConversation() {
+  const x = $("actText").value.trim();
+  if (!x) return $("actText").focus();
+  const when = $("actWhen").value ? new Date($("actWhen").value).getTime() : Date.now();
+  const camp = $("actForm").dataset.camp;
+  logAct(editingLead, $("actKind").value, x, { d: $("actDir").value, by: rememberBy(), t: when, ...(camp ? { camp } : {}) });
+  if (camp) renderCampaigns();
+  commitActivity($("actDir").value === "in" ? "Reply saved" : "Conversation saved");
+}
+function addNote() {
+  const x = $("actText").value.trim();
+  if (!x) return $("actText").focus();
+  logAct(editingLead, "note", x, { by: rememberBy() });
+  commitActivity("Note saved");
+}
+function addTask() {
+  const x = $("actText").value.trim();
+  if (!x) return $("actText").focus();
+  (editingLead.tasks ||= []).push({ id: uid(), t: Date.now(), x, due: $("actDue").value, rep: $("actBy").value.trim(), done: false });
+  commitActivity("Task added");
+}
+function toggleTask(t, done) {
+  t.done = done;
+  t.doneAt = done ? Date.now() : null;
+  if (done) logAct(editingLead, "task", `Done: ${t.x}`, t.rep ? { by: t.rep } : {});
+  commitActivity();
+}
+function removeTask(t) {
+  editingLead.tasks = editingLead.tasks.filter((x) => x !== t);
+  commitActivity("Task deleted");
+}
+function removeAct(a) {
+  editingLead.activity = editingLead.activity.filter((x) => x !== a);
+  commitActivity("Deleted");
 }
 
 function saveLeadFromDialog() {
-  const data = {
-    name: $("lName").value.trim(),
+  const l = editingLead;
+  const name = $("lName").value.trim();
+  if (!name || !l) return;
+  Object.assign(l, {
+    name,
     phone: $("lPhone").value.trim(),
     email: $("lEmail").value.trim(),
-    stage: $("lStageSel").value,
     type: $("lType").value,
+    refBy: $("lType").value === "referral" ? $("lRefBy").value.trim() : "",
     value: $("lValue").value ? Number($("lValue").value) : "",
     source: $("lSource").value.trim(),
     followUp: $("lFollow").value,
-    consent: $("lConsent").checked,
-    notes: $("lNotes").value.trim(),
-  };
-  if (!data.name) return;
-  if (editingLead) {
-    Object.assign(editingLead, data);
-    if (stageById[data.stage].won && !editingLead.signed) editingLead.signed = dayKey();
+  });
+  if (leadIsNew) {
+    l.stage = $("lStageSel").value;
+    l.status = $("lStatus").value;
+    l.rep = $("lRep").value.trim();
+    l.consent = $("lConsent").checked;
+    l.signed = stageById[l.stage].won ? dayKey() : "";
+    logAct(l, "sys", "Lead added");
+    crm().contacts.push(l);
   } else {
-    crm().contacts.push({ id: uid(), created: Date.now(), signed: stageById[data.stage].won ? dayKey() : "", ...data });
+    moveStage(l, $("lStageSel").value);
+    setStatus(l, $("lStatus").value);
+    setRep(l, $("lRep").value.trim());
+    if (!!l.consent !== $("lConsent").checked) {
+      l.consent = $("lConsent").checked;
+      logAct(l, "sys", l.consent ? "Opted in to marketing emails" : "Opted out of marketing emails");
+    }
   }
-  save();
+  if (!save()) return toast(FULL_MSG);
   renderCrm();
-  toast(`Saved ${data.name}`);
+  toast(`Saved ${name}`);
 }
 
 function renderSales() {
@@ -949,10 +1276,12 @@ function renderSales() {
 
 // Email marketing
 // everyone with an email in the chosen stage and tag (before the opt-in check)
+const matchType = (c, t) => !t || (t === "clients" ? c.type === "direct" || c.type === "referral" : c.type === t);
+const AUDIENCE_NAMES = { clients: ["client", "clients"], direct: ["direct client", "direct clients"], referral: ["partner referral", "partner referrals"], partner: ["partner", "partners"] };
 function inAudienceGroup(c) {
   const a = $("cAudience").value || "all";
-  const t = $("cType").value;
-  return c.email && (a === "all" || c.stage === a) && (!t || c.type === t);
+  const st = $("cStatus").value;
+  return c.email && (a === "all" || c.stage === a) && matchType(c, $("cType").value) && (!st || statusOf(c) === st);
 }
 
 function audience() {
@@ -1008,16 +1337,17 @@ function defaultFooter() {
 function updateCount() {
   const a = $("cAudience").value || "all";
   const t = $("cType").value;
+  const st = $("cStatus").value;
   const inGroup = crm().contacts.filter(inAudienceGroup).length;
   const n = audience().length;
-  const untagged = t ? crm().contacts.filter((c) => c.email && c.consent && (a === "all" || c.stage === a) && !LEAD_TYPES[c.type]).length : 0;
+  const untagged = t ? crm().contacts.filter((c) => c.email && c.consent && (a === "all" || c.stage === a) && (!st || statusOf(c) === st) && !LEAD_TYPES[c.type]).length : 0;
   const leftOut = crm().contacts.filter((c) => inAudienceGroup(c) && !c.consent);
   const fix = $("cOptInAll");
   fix.hidden = !leftOut.length;
   fix.textContent = `✓ Opt in these ${leftOut.length}`;
   fix.onclick = () => setConsent(leftOut, true);
   $("cCount").textContent =
-    `${n} ${t === "direct" ? "direct client" : t === "partner" ? "partner" : "recipient"}${n === 1 ? "" : "s"} who opted in` +
+    `${n} ${(AUDIENCE_NAMES[t] || ["recipient", "recipients"])[n === 1 ? 0 : 1]} who opted in` +
     (inGroup > n ? ` · ${inGroup - n} without opt-in left out` : "") +
     (untagged ? ` · ${untagged} untagged lead${untagged === 1 ? "" : "s"} not included (tag them in Leads)` : "");
 }
@@ -1035,6 +1365,8 @@ function renderEmail() {
   renderCampaigns();
 }
 
+const repliesTo = (camp) => crm().contacts.filter((c) => (c.activity || []).some((a) => a.camp === camp.id && a.d === "in")).length;
+
 function renderCampaigns() {
   const list = crm().campaigns;
   $("campaignEmpty").hidden = list.length > 0;
@@ -1043,7 +1375,7 @@ function renderCampaigns() {
       el(
         "li",
         {},
-        el("span", { class: "url" }, el("strong", {}, c.name), el("br"), el("small", { class: "muted" }, `${c.sent.length} sent · updated ${fmtDate(c.updated)}`)),
+        el("span", { class: "url" }, el("strong", {}, c.name), el("br"), el("small", { class: "muted" }, `${c.sent.length} sent${repliesTo(c) ? ` · ${repliesTo(c)} replied` : ""} · updated ${fmtDate(c.updated)}`)),
         el("button", { class: "link-btn", type: "button", onclick: () => loadCampaign(c) }, "Open"),
         el("button", {
           class: "x",
@@ -1069,6 +1401,7 @@ function loadCampaign(c) {
   if (c?.from) $("cFrom").value = c.from;
   $("cAudience").value = c?.audience || "all";
   $("cType").value = c?.type || "";
+  $("cStatus").value = c?.status || "";
   $("cSubject").value = c?.subject || "";
   bodyEditor.setHtml(c?.bodyHtml || textToHtml(c?.body || ""));
   draftImages = (c?.images || []).map((im) => ({ ...im }));
@@ -1091,6 +1424,7 @@ function saveCampaign(quiet) {
     from: $("cFrom").value,
     audience: $("cAudience").value,
     type: $("cType").value,
+    status: $("cStatus").value,
     subject: $("cSubject").value,
     bodyHtml: bodyEditor.getHtml(),
     images: draftImages.map((im) => ({ ...im })),
@@ -1115,7 +1449,13 @@ function prepareSend() {
     ...list.map((c) => {
       const done = camp.sent.includes(c.id);
       const btn = el("button", { class: "btn ghost", type: "button" }, done ? "Opened ✓" : "Open email");
-      const li = el("li", { class: done ? "done" : "" }, el("span", {}, `${c.name} · ${c.email}`), btn);
+      const replied = () => (c.activity || []).some((a) => a.camp === camp.id && a.d === "in");
+      const reply = el(
+        "button",
+        { class: "link-btn", type: "button", onclick: () => openLead(c, { tab: "conv", preset: { kind: "email", dir: "in", camp: camp.id } }) },
+        replied() ? "Replied ✓" : "Log reply",
+      );
+      const li = el("li", { class: done ? "done" : "" }, el("span", {}, `${c.name} · ${c.email}`), reply, btn);
       btn.onclick = async () => {
         const html = emailHtml(mergeHtml(camp.bodyHtml || textToHtml(camp.body), c), camp.footer);
         let copied = false;
@@ -1125,7 +1465,10 @@ function prepareSend() {
         const body = copied ? "" : `${htmlToText(html)}`;
         window.open(composeUrl(camp.from, c.email, mergeText(camp.subject, c), body), "_blank", "noopener");
         toast(copied ? `Formatted email for ${firstName(c.name)} copied. Paste it into the message.` : "Couldn't copy the formatting, so the email opened as plain text.");
-        if (!camp.sent.includes(c.id)) camp.sent.push(c.id);
+        if (!camp.sent.includes(c.id)) {
+          camp.sent.push(c.id);
+          logAct(c, "email", `Campaign email: "${mergeText(camp.subject, c)}"`, { d: "out", camp: camp.id });
+        }
         save();
         li.classList.add("done");
         btn.textContent = "Opened ✓";
@@ -1148,11 +1491,18 @@ async function draftCampaign() {
       "You write marketing emails for Dispute Hub Blue, a credit repair business.",
       "Follow the Credit Repair Organizations Act and FTC rules: never promise to remove accurate negative information, never guarantee a credit score increase or a timeline, never suggest a new credit identity or disputing accurate items.",
       "Warm, clear and short (under 180 words), with one clear call to action. Greet the reader with {first_name}.",
-      ...($("cType").value === "direct"
-        ? ["This email goes to direct clients: people working on their own credit."]
-        : $("cType").value === "partner"
-          ? ["This email goes to partners: businesses and professionals who work with Dispute Hub Blue or refer clients to it, not consumers fixing their own credit. Speak to them as business partners."]
-          : []),
+      ...({
+        direct: ["This email goes to direct clients: people working on their own credit who came to Dispute Hub Blue themselves."],
+        referral: ["This email goes to partner referrals: people working on their own credit who were referred to Dispute Hub Blue by one of its partners."],
+        clients: ["This email goes to clients and leads working on their own credit (some came directly, some were referred by partners)."],
+        partner: ["This email goes to partners: businesses and professionals who work with Dispute Hub Blue or refer clients to it, not consumers fixing their own credit. Speak to them as business partners."],
+      }[$("cType").value] || []),
+      ...({
+        lead: ["The readers are leads who have not signed up yet."],
+        active: ["The readers are current, active clients."],
+        paused: ["The readers are clients whose service is paused; invite them back warmly, without pressure."],
+        nonpay: ["The readers are clients with a missed payment; be polite and helpful, never threatening, and point them to how to update their payment."],
+      }[$("cStatus").value] || []),
       "Do not write a footer, signature address or unsubscribe line; those are added automatically.",
       "You may format the body: **bold**, *italic*, [link text](https://address) for links, lines starting with \"- \" for bullets. Only use web addresses the user gave you.",
       ...(draftImages.length
@@ -1180,7 +1530,7 @@ async function draftCampaign() {
 }
 
 function leadTypeFrom(v) {
-  return /partner|affiliate|referr|b2b/i.test(v) ? "partner" : /direct|client|consumer|customer/i.test(v) ? "direct" : "";
+  return /referr|referred/i.test(v) ? "referral" : /partner|affiliate|b2b/i.test(v) ? "partner" : /direct|client|consumer|customer/i.test(v) ? "direct" : "";
 }
 
 function importLeads(text) {
@@ -1195,7 +1545,10 @@ function importLeads(text) {
     email: col("email", "email address", "e-mail"),
     phone: col("phone", "phone number", "mobile", "cell"),
     source: col("source", "lead source"),
-    stage: col("stage", "status"),
+    stage: col("stage", "pipeline stage", "opportunity stage"),
+    status: col("status", "client status", "account status"),
+    rep: col("assigned to", "assigned rep", "rep", "sales rep", "owner", "assigned"),
+    refBy: col("referred by", "referrer", "referral partner"),
     value: col("value", "deal value", "amount", "price"),
     notes: col("notes", "note"),
     consent: col("opt-in", "opt in", "optin", "consent", "emails ok", "marketing"),
@@ -1209,11 +1562,17 @@ function importLeads(text) {
     const email = get(r, "email");
     if (!name && !email) continue;
     if (email && existing.has(email.toLowerCase())) { skipped++; continue; }
-    const st = get(r, "stage").toLowerCase();
-    const stage = STAGES.find((s) => s.id === st || s.name.toLowerCase() === st)?.id || "new";
+    const stv = get(r, "stage").toLowerCase();
+    const sv = get(r, "status").toLowerCase();
+    const findStage = (v) => STAGES.find((s) => s.id === v || s.name.toLowerCase() === v)?.id;
+    // older files used "Status" for the pipeline stage
+    const stage = findStage(stv) || findStage(sv) || "new";
+    const status = /non.?pay|past due|late/.test(sv) ? "nonpay" : /pause|hold/.test(sv) ? "paused" : /active|client/.test(sv) ? "active" : /lead|prospect/.test(sv) ? "lead" : "";
     crm().contacts.push({
       id: uid(), created: Date.now(), name: name || email, email, phone: get(r, "phone"), source: get(r, "source"),
-      stage, value: Number(get(r, "value").replace(/[^0-9.]/g, "")) || "", followUp: "", notes: get(r, "notes"),
+      stage, value: Number(get(r, "value").replace(/[^0-9.]/g, "")) || "", followUp: "",
+      ...(status ? { status } : {}), rep: get(r, "rep"), refBy: get(r, "refBy"),
+      activity: get(r, "notes") ? [{ id: uid(), t: Date.now(), k: "note", x: get(r, "notes") }] : [], tasks: [],
       consent: /^(y|yes|true|1|x)$/i.test(get(r, "consent")), type: leadTypeFrom(get(r, "type")), signed: stageById[stage].won ? dayKey() : "",
     });
     if (email) existing.add(email.toLowerCase());
@@ -1227,6 +1586,9 @@ function importLeads(text) {
 function bindCrm() {
   const stageOpts = () => STAGES.map((s) => el("option", { value: s.id }, s.name));
   $("lStageSel").replaceChildren(...stageOpts());
+  $("lType").onchange = renderLeadHead;
+  $("lStatus").onchange = renderLeadHead;
+  document.querySelectorAll("#actTabs [data-act]").forEach((b) => (b.onclick = () => ((actTab = b.dataset.act), renderActivity())));
   $("leadStage").append(...stageOpts());
   $("cAudience").replaceChildren(el("option", { value: "all" }, "Everyone who opted in"), ...STAGES.map((s) => el("option", { value: s.id }, `Opted in · ${s.name}`)));
 
@@ -1255,6 +1617,18 @@ function bindCrm() {
   $("leadSearch").oninput = () => (renderLeads(), renderBulk());
   $("leadStage").onchange = () => (renderLeads(), renderBulk());
   $("leadType").onchange = () => (renderLeads(), renderBulk());
+  $("leadStatus").onchange = () => (renderLeads(), renderBulk());
+  $("leadRep").onchange = () => (renderLeads(), renderBulk());
+  $("bulkStatus").onchange = (e) => {
+    const v = e.target.value;
+    e.target.value = "";
+    if (v) bulkApply((c) => setStatus(c, v), (n) => `${n} lead${n === 1 ? "" : "s"} → ${STATUSES[v]}`);
+  };
+  $("bulkRep").onchange = (e) => {
+    const v = e.target.value;
+    e.target.value = "";
+    if (v) bulkApply((c) => setRep(c, v === "-" ? "" : v), (n) => (v === "-" ? `Unassigned ${n} lead${n === 1 ? "" : "s"}` : `Assigned ${n} lead${n === 1 ? "" : "s"} to ${v}`));
+  };
   $("leadAll").onchange = (e) => {
     filteredLeads().forEach((c) => (e.target.checked ? selectedLeads.add(c.id) : selectedLeads.delete(c.id)));
     renderCrm();
@@ -1298,10 +1672,13 @@ function bindCrm() {
     toast(`Deleted ${n} lead${n === 1 ? "" : "s"}`);
   };
   $("leadCsv").onclick = () => {
-    const rows = [["Name", "Type", "Email", "Phone", "Source", "Stage", "Value", "Follow-up", "Opt-in", "Signed", "Notes"]];
-    crm().contacts.forEach((c) =>
-      rows.push([c.name, LEAD_TYPES[c.type] || "", c.email, c.phone, c.source, stageById[c.stage]?.name, c.value, c.followUp, c.consent ? "yes" : "no", c.signed, c.notes]),
-    );
+    const rows = [["Name", "Type", "Referred by", "Status", "Assigned to", "Email", "Phone", "Source", "Stage", "Value", "Follow-up", "Opt-in", "Signed", "Open tasks", "Last activity", "Notes"]];
+    crm().contacts.forEach((c) => {
+      const last = lastAct(c);
+      const notes = (c.activity || []).filter((a) => a.k === "note").map((a) => a.x).join(" | ");
+      rows.push([c.name, LEAD_TYPES[c.type] || "", c.refBy || "", STATUSES[statusOf(c)], c.rep || "", c.email, c.phone, c.source, stageById[c.stage]?.name, c.value, c.followUp,
+        c.consent ? "yes" : "no", c.signed, openTasks(c).map((t) => t.x + (t.due ? ` (${t.due})` : "")).join(" | "), last ? dayKey(new Date(last.t)) : "", notes]);
+    });
     download(`dispute-hub-blue-leads-${dayKey()}.csv`, toCsv(rows), "text/csv");
   };
   $("leadImport").onchange = async (e) => {
@@ -1312,6 +1689,7 @@ function bindCrm() {
 
   $("cAudience").onchange = updateCount;
   $("cType").onchange = updateCount;
+  $("cStatus").onchange = updateCount;
   $("cNew").onclick = () => loadCampaign(null);
   $("cSave").onclick = () => saveCampaign(false);
   $("cPrepare").onclick = prepareSend;
@@ -1364,9 +1742,15 @@ function buildSystem() {
     const counts = STAGES.map((s) => `${s.name}: ${cs.filter((c) => c.stage === s.id).length}`).join(", ");
     const due = cs
       .filter((c) => isOpen(c) && c.followUp && c.followUp <= dayKey())
-      .map((c) => `- ${c.name} (${stageById[c.stage].name}, follow-up ${c.followUp})${c.notes ? `: ${c.notes.slice(0, 200)}` : ""}`);
+      .map((c) => `- ${c.name} (${stageById[c.stage].name}, follow-up ${c.followUp}${c.rep ? `, rep ${c.rep}` : ""})`);
     lines.push(`CRM pipeline: ${counts}.`);
-    lines.push(`Lead tags: ${cs.filter((c) => c.type === "direct").length} direct clients, ${cs.filter((c) => c.type === "partner").length} partners, ${cs.filter((c) => !LEAD_TYPES[c.type]).length} untagged.`);
+    lines.push(`Lead tags: ${Object.entries(LEAD_TYPES).map(([k, v]) => `${cs.filter((c) => c.type === k).length} ${v.toLowerCase()}s`).join(", ")}, ${cs.filter((c) => !LEAD_TYPES[c.type]).length} untagged.`);
+    lines.push(`Statuses: ${Object.entries(STATUSES).map(([k, v]) => `${v}: ${cs.filter((c) => statusOf(c) === k).length}`).join(", ")}.`);
+    const tasksDue = cs.flatMap((c) => openTasks(c).filter((t) => t.due && t.due <= dayKey()).map((t) => `- ${c.name}: ${t.x} (due ${t.due}${t.rep ? `, for ${t.rep}` : ""})`));
+    if (tasksDue.length) lines.push(`Lead tasks due today or overdue:\n${tasksDue.slice(0, 40).join("\n")}`);
+    const weekAgo = Date.now() - 7 * 864e5;
+    const replies = cs.flatMap((c) => (c.activity || []).filter((a) => a.d === "in" && a.t >= weekAgo).map((a) => `- ${c.name} (${stamp(a.t)}): ${a.x.slice(0, 200)}`));
+    if (replies.length) lines.push(`Replies and incoming messages from leads in the last 7 days:\n${replies.slice(0, 30).join("\n")}`);
     lines.push(due.length ? `Follow-ups due today or overdue:\n${due.join("\n")}` : "No CRM follow-ups are due today.");
   }
   if (w.whatsapp) {
