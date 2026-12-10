@@ -19,12 +19,13 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
 - **Clock in and out** for each workspace. Clocking into one clocks you out of the other. Add missed entries by hand, add notes, and export a CSV timesheet.
 - **CRM for Dispute Hub Blue**:
   - **Pipeline** board from New lead → Contacted → Consultation booked → Proposal sent → Signed client → Disputes in progress → Completed (or Lost). Drag cards between stages. Overdue follow-ups show in red.
-  - **Leads** list with search, stage and tag filters, CSV import and export.
+  - **Lead records**: click any lead to open its record. On the left: the stage bar (click a stage to move the lead), contact details, **Status** (Lead, Active client, Paused, Non-payment), **Tag** (Direct client, Partner referral with who referred them, or Partner), **Assigned rep**, deal value, follow-up date and Opt in / Opt out. On the right: **Activity** (everything that happened, newest first), **Conversations** (calls, emails, texts, WhatsApp, meetings, both ways), **Tasks** (with due dates and who they're for) and **Notes**. Stage, status, rep and opt-in changes are recorded automatically, and so is every email Raven sends.
+  - **Leads** list with search and stage, tag, status and rep filters, CSV import and export. It shows each lead's status, rep, last activity and open tasks.
   - **Opt in / Opt out** buttons on every pipeline card and leads-list row mark whether that person agreed to marketing emails. Undo appears for a few seconds after each change.
   - **Tags**: mark each lead as a **Direct client** or a **Partner** (in the lead's details, or many at once). The tag shows on the pipeline cards and in the leads list, and CSV import reads a "Type" or "Tag" column.
   - **Select and change many leads at once**: tick the boxes on the pipeline cards or in the leads list (or tick a stage's heading, the leads list's header, or **Select all**), then click **Opt in** or **Opt out**, tag them, move them to a stage, or delete them. Dragging one selected card moves all the selected ones.
   - **Sales**: totals this month and this year, open pipeline value, close rate, and a list of signed clients.
-  - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it (direct clients, partners or both, and which stage), then open a personalized email for each person in your inbox, copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
+  - **Email marketing**: write a campaign (or have Raven draft it), choose who gets it (direct clients, partners or both, and which stage), then send it from Raven with your connected Gmail (or open a personalized email for each person in your inbox), copy the list for BCC, or export it to an email marketing service. Only leads marked as opted in are included, and a footer with your mailing address and an unsubscribe line is added.
     - The message editor has the usual formatting: paragraph or heading, font, size, bold, italic, underline, strikethrough, text and highlight colour, bullets and numbering, indent, alignment, links (Ctrl+K), pictures from your computer or a web address, a divider line, the {first_name} field, clear formatting, undo and redo. Pasting from Word or Google Docs keeps simple formatting.
     - **Draft with Raven** can use pictures you add (describe each one, e.g. "our logo"); Raven places them where they fit or where you say, and can use bold, links and bullets.
     - **Open email** copies each person's formatted email and opens a blank email to them: paste it into the message and press Send. **Copy formatted email** and **Download HTML** are for email marketing services.
@@ -47,6 +48,23 @@ Every workspace has its own tasks, notes, links, time log and Raven conversation
   - Messages are kept in this browser for 60 days.
 - **Tools & links**: add, edit or remove the tools you use for each workspace
 - **Ask Raven**: a chat that knows which workspace you're in and sees your open tasks, notes, hours and (in Personal) your habits
+
+## Sending email from Raven (Gmail)
+
+Connect the Gmail or Google Workspace account you send from (for example team@frontervirtual.com). Raven then sends campaigns and one-to-one emails itself, and picks up replies from your leads into their records. Replies that ask to unsubscribe turn that lead's emails off.
+
+One-time setup (about 5 minutes, free), signed in to Google as the account you'll send from:
+
+1. Open console.cloud.google.com and create a project (name it Raven).
+2. Go to **APIs & Services → Library**, search for **Gmail API** and click **Enable**.
+3. Go to **Google Auth Platform** (or **OAuth consent screen**) and click **Get started**. App name: Raven. Audience: **Internal** if you use a Google Workspace address like @frontervirtual.com (only your team can use it, and no Google review is needed). For a personal Gmail choose **External**, then add your own address under **Test users**.
+4. Go to **Clients → Create client**, choose **Web application**, and under **Authorized JavaScript origins** add your Raven address, for example https://your-raven.netlify.app (no slash at the end). Click **Create** and copy the **Client ID**.
+5. In Raven, open **Settings**, paste it into **Google client ID** and Save.
+6. In **CRM → Email marketing**, click **Connect Gmail** and allow both permissions (send email, and view email so Raven can find replies).
+
+Keep the same Raven address: update your site by dropping the new folder on the same Netlify site's **Deploys** page, not as a new site, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
+
+Sending limits: Google Workspace sends about 2,000 emails a day, personal Gmail about 500. Raven sends about 50 a minute, shows its progress, can be stopped, and remembers who already got each campaign, so a big list can go out over several days. For very large lists, an email marketing service is gentler on your sender reputation.
 
 ## Getting started
 

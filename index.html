@@ -262,6 +262,7 @@
             <div class="card">
               <div class="card-head"><h2 id="cTitle">New campaign</h2><button class="link-btn" id="cNew" type="button">Start new</button></div>
               <div class="form-stack">
+                <div class="gmail-bar" id="gmailBar"></div>
                 <div class="two">
                   <label>Campaign name<input id="cName" placeholder="e.g. December check-in" /></label>
                   <label>Send from<select id="cFrom"></select></label>
@@ -294,7 +295,7 @@
                 <div class="notice">Credit repair marketing rules: only email people who opted in, include your mailing address and a way to unsubscribe, and never promise to remove accurate items or guarantee a score increase.</div>
                 <div class="row-gap">
                   <button class="btn accent" type="button" id="cSave">Save campaign</button>
-                  <button class="btn ghost" type="button" id="cPrepare">Send one by one</button>
+                  <button class="btn ghost" type="button" id="cPrepare">Send</button>
                   <button class="btn ghost" type="button" id="cBcc">Copy email list</button>
                   <button class="btn ghost" type="button" id="cExport" title="Upload to an email marketing service">Export list (CSV)</button>
                   <button class="btn ghost" type="button" id="cCopyHtml" title="Copy the formatted email, to paste into Gmail, Outlook or an email service">Copy formatted email</button>
@@ -425,6 +426,9 @@
         <input type="password" id="sKey" placeholder="sk-ant-…" autocomplete="off" />
       </label>
       <p class="muted small">Your key is stored only in this browser (localStorage) and sent directly to Anthropic. Create one at console.anthropic.com. Use this on your own device only.</p>
+      <label>Google client ID <small class="muted">(to send email from Raven with Gmail)</small>
+        <input type="text" id="sGoogleId" placeholder="…apps.googleusercontent.com" autocomplete="off" />
+      </label>
       <label>Personal email
         <input type="email" id="sPersonalEmail" placeholder="you@gmail.com" />
       </label>

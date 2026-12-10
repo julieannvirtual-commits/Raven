@@ -2,6 +2,7 @@
 import { initFiles, refresh as refreshFiles } from "./files.js";
 import { createEditor, textToHtml, htmlToText, emailHtml, escapeHtml, draftToHtml, fileToImage } from "./editor.js";
 import { initWhatsApp, render as renderWhatsApp, latestForAssistant } from "./whatsapp.js";
+import * as gmail from "./gmail.js";
 
 const STORE_KEY = "raven.v1";
 const MODEL = "claude-opus-5-5";
@@ -1081,11 +1082,22 @@ function renderActivity() {
     dir.value = p.dir || "out";
     const when = el("input", { id: "actWhen", type: "datetime-local", value: nowLocal(), "aria-label": "When" });
     const text = el("textarea", { id: "actText", rows: "3", placeholder: p.dir === "in" ? "Paste or sum up their reply…" : "What was said, what's next…" });
-    form.replaceChildren(
-      el("div", { class: "act-row" }, kind, dir),
-      text,
-      el("div", { class: "act-row" }, when, byInput(), el("button", { type: "button", class: "btn accent", onclick: addConversation }, "Add")),
-    );
+    const subject = el("input", { id: "actSubject", placeholder: "Subject", "aria-label": "Subject" });
+    const sendBtn = el("button", { type: "button", class: "btn accent", id: "actSend", onclick: sendLeadEmail }, "Send with Gmail");
+    const addBtn = el("button", { type: "button", class: "btn accent", id: "actAdd", onclick: addConversation }, "Add");
+    const sync = () => {
+      const emailOut = kind.value === "email" && dir.value === "out" && !!$("lEmail").value.trim();
+      subject.hidden = !emailOut;
+      sendBtn.hidden = !emailOut;
+      addBtn.textContent = emailOut ? "Log only" : "Add";
+      addBtn.className = emailOut ? "btn ghost" : "btn accent";
+      when.hidden = emailOut;
+      text.placeholder = emailOut ? "Write your email…" : dir.value === "in" ? "Paste or sum up their reply…" : "What was said, what's next…";
+    };
+    kind.onchange = sync;
+    dir.onchange = sync;
+    form.replaceChildren(el("div", { class: "act-row" }, kind, dir), subject, text, el("div", { class: "act-row" }, when, byInput(), addBtn, sendBtn));
+    sync();
     if (p.camp) form.dataset.camp = p.camp;
     else delete form.dataset.camp;
   } else if (actTab === "tasks") {
@@ -1158,6 +1170,7 @@ function renderActivity() {
                 a.by ? el("span", {}, a.by) : null,
               ),
               a.x ? el("div", { class: "act-text" }, a.x) : null,
+              a.th ? el("a", { class: "small", href: `https://mail.google.com/mail/u/0/#all/${a.th}`, target: "_blank", rel: "noopener" }, "Open in Gmail") : null,
             ),
             a.id && a.k !== "task" ? el("button", { type: "button", class: "x", title: "Delete", onclick: () => removeAct(a) }, "✕") : null,
           ),
@@ -1175,6 +1188,28 @@ function addConversation() {
   if (camp) renderCampaigns();
   commitActivity($("actDir").value === "in" ? "Reply saved" : "Conversation saved");
 }
+async function sendLeadEmail() {
+  const to = $("lEmail").value.trim();
+  const subject = $("actSubject").value.trim();
+  const x = $("actText").value.trim();
+  if (!subject) return $("actSubject").focus();
+  if (!x) return $("actText").focus();
+  if (!(await ensureGmail())) return;
+  const btn = $("actSend");
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+  try {
+    const html = emailHtml(textToHtml(x), "");
+    const r = await gmail.send({ to, subject, html, text: x });
+    logAct(editingLead, "email", `${subject}\n\n${x}`, { d: "out", by: rememberBy(), th: r.threadId, gm: r.id });
+    commitActivity(`Email sent to ${firstName($("lName").value)}`);
+  } catch (err) {
+    toast(err.message);
+    btn.disabled = false;
+    btn.textContent = "Send with Gmail";
+  }
+}
+
 function addNote() {
   const x = $("actText").value.trim();
   if (!x) return $("actText").focus();
@@ -1353,6 +1388,8 @@ function updateCount() {
 }
 
 function renderEmail() {
+  renderGmailBar();
+  if (gmail.isConnected() && Date.now() - (crm().gmailChecked || 0) > 10 * 60_000) checkReplies(true);
   const inboxes = inboxesFor("dhb");
   const fromSel = $("cFrom");
   if (fromSel.options.length !== inboxes.length) {
@@ -1363,6 +1400,114 @@ function renderEmail() {
   if (!$("cFooter").value) $("cFooter").value = defaultFooter();
   updateCount();
   renderCampaigns();
+}
+
+// ---- Gmail ----
+async function ensureGmail() {
+  if (gmail.isConnected()) return true;
+  if (!state.settings.googleClientId) {
+    toast("Add your Google client ID in Settings to send from Raven (see the README for the 5-minute setup).");
+    return false;
+  }
+  try {
+    const who = await gmail.connect(state.settings.googleClientId);
+    crm().gmailAccount = who;
+    save();
+    renderGmailBar();
+    toast(`Gmail connected: ${who}`);
+    checkReplies(true);
+    return true;
+  } catch (err) {
+    toast(err.message);
+    return false;
+  }
+}
+
+function renderGmailBar() {
+  const bar = $("gmailBar");
+  if (!bar) return;
+  if (gmail.isConnected())
+    bar.replaceChildren(
+      el("span", { class: "gmail-on" }, `✓ Gmail: ${gmail.address()}`),
+      el("button", { type: "button", class: "btn ghost", onclick: () => checkReplies(false) }, "Check replies"),
+      el("button", { type: "button", class: "link-btn", onclick: () => (gmail.disconnect(), renderGmailBar(), toast("Gmail disconnected")) }, "Disconnect"),
+    );
+  else bar.replaceChildren(...[el("button", { type: "button", class: "btn gmail-btn", onclick: ensureGmail }, "Connect Gmail"), crm().gmailAccount ? el("span", { class: "muted small" }, crm().gmailAccount) : null].filter(Boolean));
+}
+
+let checking = false;
+async function checkReplies(quiet) {
+  if (!gmail.isConnected()) return quiet ? null : ensureGmail();
+  if (checking) return;
+  checking = true;
+  try {
+    const since = (crm().gmailChecked || Date.now() - 14 * 864e5) - 5 * 60_000;
+    const msgs = await gmail.inboxSince(since);
+    const byEmail = new Map();
+    const seen = new Set();
+    const threadCamp = new Map();
+    for (const c of crm().contacts) {
+      if (c.email && !byEmail.has(c.email.toLowerCase())) byEmail.set(c.email.toLowerCase(), c);
+      for (const a of c.activity || []) {
+        if (a.gm) seen.add(a.gm);
+        if (a.th && a.camp) threadCamp.set(a.th, a.camp);
+      }
+    }
+    let n = 0, out = 0;
+    for (const m of msgs) {
+      const c = byEmail.get(gmail.emailOf(m.from));
+      if (!c || seen.has(m.id)) continue;
+      const camp = threadCamp.get(m.threadId);
+      logAct(c, "email", [m.subject, m.snippet].filter(Boolean).join("\n"), { d: "in", gm: m.id, th: m.threadId, t: m.t, ...(camp ? { camp } : {}) });
+      seen.add(m.id);
+      n++;
+      if (c.consent && /\bunsubscribe\b|\bremove me\b|\bopt[ -]?out\b/i.test(`${m.subject} ${m.snippet}`)) {
+        c.consent = false;
+        logAct(c, "sys", "Opted out of marketing emails (asked by email)");
+        out++;
+      }
+    }
+    crm().gmailChecked = Date.now();
+    if (!save()) return toast(FULL_MSG);
+    renderCrm();
+    renderCampaigns();
+    if (n || !quiet) toast(n ? `${n} new repl${n === 1 ? "y" : "ies"} saved to your leads${out ? ` · ${out} asked to unsubscribe and ${out === 1 ? "was" : "were"} opted out` : ""}` : "No new replies from your leads");
+  } catch (err) {
+    if (!quiet) toast(err.message);
+  } finally {
+    checking = false;
+  }
+}
+
+let campaignRun = null; // { stop: boolean } while a campaign is going out
+async function sendCampaign(camp, list, report) {
+  if (!(await ensureGmail())) return;
+  const todo = list.filter((c) => !camp.sent.includes(c.id));
+  if (!todo.length) return toast("Everyone in this list already got it");
+  campaignRun = { stop: false };
+  let done = 0;
+  try {
+    for (const c of todo) {
+      if (campaignRun.stop) break;
+      const html = emailHtml(mergeHtml(camp.bodyHtml || textToHtml(camp.body), c), camp.footer);
+      const r = await gmail.send({ to: c.email, subject: mergeText(camp.subject, c), html, text: htmlToText(html) });
+      camp.sent.push(c.id);
+      logAct(c, "email", `Campaign email: "${mergeText(camp.subject, c)}"`, { d: "out", camp: camp.id, th: r.threadId, gm: r.id });
+      done++;
+      report(done, todo.length, c);
+      if (done % 10 === 0) save();
+      await new Promise((ok) => setTimeout(ok, 1100)); // about 50 a minute, gentle on Gmail's limits
+    }
+    toast(campaignRun.stop ? `Stopped after ${done}. Click Send again to continue.` : `Sent to ${done} ${done === 1 ? "person" : "people"}`);
+  } catch (err) {
+    toast(`${err.message}${done ? ` (${done} sent before that)` : ""}`);
+  } finally {
+    campaignRun = null;
+    save();
+    renderCampaigns();
+    renderLeads();
+    report(done, todo.length, null, true);
+  }
 }
 
 const repliesTo = (camp) => crm().contacts.filter((c) => (c.activity || []).some((a) => a.camp === camp.id && a.d === "in")).length;
@@ -1444,6 +1589,7 @@ function prepareSend() {
   const list = audience();
   if (!list.length) return toast("No one in this group has opted in to emails yet");
   const camp = saveCampaign(true);
+  if (gmail.isConnected() || state.settings.googleClientId) return prepareGmailSend(camp, list);
   $("sendList").replaceChildren(
     el("li", { class: "muted small" }, "Click Open email for each person. Raven copies their formatted, personalized email and opens a new email to them: click in the message area, paste (Ctrl+V, or ⌘V on a Mac), check it, then press Send."),
     ...list.map((c) => {
@@ -1476,6 +1622,45 @@ function prepareSend() {
       };
       return li;
     }),
+  );
+}
+
+function prepareGmailSend(camp, list) {
+  const left = () => list.filter((c) => !camp.sent.includes(c.id)).length;
+  const status = el("span", { class: "send-status", "aria-live": "polite" });
+  const go = el("button", { type: "button", class: "btn accent" });
+  const stop = el("button", { type: "button", class: "btn ghost", hidden: "", onclick: () => campaignRun && (campaignRun.stop = true) }, "Stop");
+  const bar = el("div", { class: "send-progress" }, el("i"));
+  const label = () => {
+    const n = left();
+    go.textContent = n ? `Send to ${n === list.length ? "all " : ""}${n}` : "All sent ✓";
+    go.disabled = !n;
+    status.textContent = `${list.length - n} of ${list.length} sent`;
+    bar.firstChild.style.width = `${((list.length - n) / list.length) * 100}%`;
+  };
+  go.onclick = () => {
+    if (campaignRun) return;
+    go.disabled = true;
+    stop.hidden = false;
+    sendCampaign(camp, list, (done, total, c, end) => {
+      label();
+      if (c) status.textContent = `${list.length - left()} of ${list.length} sent · last: ${c.name}`;
+      if (end) stop.hidden = true;
+    });
+  };
+  label();
+  const preview = list.slice(0, 50).map((c) =>
+    el("li", { class: camp.sent.includes(c.id) ? "done" : "" }, el("span", {}, `${c.name} · ${c.email}`),
+      el("button", { class: "link-btn", type: "button", onclick: () => openLead(c, { tab: "conv" }) }, "Record")),
+  );
+  $("sendList").replaceChildren(
+    el("li", { class: "send-all" }, go, stop, status, bar),
+    ...(gmail.address() && $("cFrom").value && $("cFrom").value.toLowerCase() !== gmail.address().toLowerCase()
+      ? [el("li", { class: "muted small" }, `These go out from ${gmail.address()}, the Gmail you connected. To send from ${$("cFrom").value}, disconnect and connect with that account.`)]
+      : []),
+    ...(list.length > 400 ? [el("li", { class: "muted small" }, `Gmail sends about 2,000 a day from a Google Workspace address (500 from a personal Gmail). Raven sends about 50 a minute and remembers who already got it, so you can continue another day.`)] : []),
+    ...preview,
+    ...(list.length > 50 ? [el("li", { class: "muted small" }, `…and ${list.length - 50} more`)] : []),
   );
 }
 
@@ -1612,7 +1797,15 @@ function bindCrm() {
   };
   $("lEmailBtn").onclick = () => {
     const to = $("lEmail").value.trim();
-    if (to) window.open(composeUrl(inboxesFor("dhb")[0], to, "", `Hi ${firstName($("lName").value)},\n\n`), "_blank", "noopener");
+    if (!to) return;
+    if (gmail.isConnected() || state.settings.googleClientId) {
+      actTab = "conv";
+      actPreset = { kind: "email", dir: "out" };
+      renderActivity();
+      $("actSubject")?.focus();
+      return;
+    }
+    window.open(composeUrl(inboxesFor("dhb")[0], to, "", `Hi ${firstName($("lName").value)},\n\n`), "_blank", "noopener");
   };
   $("leadSearch").oninput = () => (renderLeads(), renderBulk());
   $("leadStage").onchange = () => (renderLeads(), renderBulk());
@@ -1954,6 +2147,7 @@ function bind() {
     $("sSteps").value = state.settings.stepGoal;
     $("sSleep").value = state.settings.sleepGoal;
     $("sPersonalEmail").value = state.settings.personalEmail;
+    $("sGoogleId").value = state.settings.googleClientId || "";
     $("sMail").value = state.settings.mailProvider;
     $("sAddress").value = state.settings.address;
     $("settings").returnValue = "";
@@ -1966,6 +2160,7 @@ function bind() {
     state.settings.stepGoal = Number($("sSteps").value) || 8000;
     state.settings.sleepGoal = Number($("sSleep").value) || 8;
     state.settings.personalEmail = $("sPersonalEmail").value.trim();
+    state.settings.googleClientId = $("sGoogleId").value.trim();
     state.settings.mailProvider = $("sMail").value;
     const oldFooter = defaultFooter();
     state.settings.address = $("sAddress").value.trim();
