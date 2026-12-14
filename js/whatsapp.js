@@ -29,10 +29,11 @@ const fmtLocal = (t) => new Date(t).toLocaleString([], { month: "short", day: "n
 // ---------- Parsing WhatsApp exports ----------
 // Android: 12/8/26, 9:15 PM - Chris Townsend: Hi
 // iPhone:  [12/8/26, 9:15:32 PM] Chris Townsend: Hi
-const LINE = /^‎?\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?)?\]?\s*(?:-\s+|–\s+)?(.*)$/;
+const LINE = /^\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(?:at\s+)?(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?)?\]?\s*(?:-\s+|–\s+)?(.*)$/;
 
 export function parseExport(text) {
-  const lines = text.replace(/\r/g, "").replace(/[  ]/g, " ").split("\n");
+  // byte-order mark, direction marks and narrow spaces that WhatsApp puts in its exports
+  const lines = text.replace(/\r/g, "").replace(/[\u202f\u00a0]/g, " ").split("\n").map((l) => l.replace(/^[\ufeff\u200e\u200f\u202a-\u202e]+/, ""));
   const raw = [];
   for (const line of lines) {
     const m = LINE.exec(line);
@@ -62,9 +63,9 @@ export function parseExport(text) {
     const sep = rest.indexOf(": ");
     // lines without "Name: " are WhatsApp notices (joined, changed the subject...)
     if (sep < 1 || sep > 60) continue;
-    const author = rest.slice(0, sep).replace(/^‎/, "").trim();
+    const author = rest.slice(0, sep).replace(/^[\u200e\u200f~\s]+/, "").trim();
     let body = rest.slice(sep + 2).replace(/‎/g, "").trim();
-    if (/^(<Media omitted>|(image|video|audio|sticker|GIF|document) omitted)$/i.test(body)) body = "[media]";
+    if (/^(<Media omitted>|(image|video|audio|sticker|GIF|document) omitted|<attached: [^>]*>)$/i.test(body)) body = "[media]";
     if (/^This message was deleted\.?$|^You deleted this message\.?$/i.test(body)) continue;
     // WhatsApp's own notices that iPhone exports write as if the chat had sent them
     if (/^Messages and calls are end-to-end encrypted|^(This|The) (group|chat|channel|business)\b.*\b(encrypted|official)|^.{1,60} (created group|joined using this group's invite link|changed the group (name|description|icon)|changed this group's)/i.test(body)) continue;
@@ -83,36 +84,159 @@ export function chatNameFromFile(name) {
 }
 export const guessKind = (name) => (/vision\s*of\s*home|avoh/i.test(name) ? "avoh" : /chris/i.test(name) ? "chris" : "other");
 
-// Smallest zip reader: finds the chat .txt inside a WhatsApp .zip export
-async function textFromZip(buf) {
-  const v = new DataView(buf);
+// Small zip reader: finds the chat .txt inside a WhatsApp .zip export.
+// It reads only the end of the file and the chat text itself, so a big export with photos and videos still opens on a phone.
+// Handles Zip64 (iPhone exports can use it) and unzips without DecompressionStream on older phones.
+const ZIP_LOCAL = 0x04034b50, ZIP_CENTRAL = 0x02014b50, ZIP_END = 0x06054b50, ZIP64_END = 0x06064b50, ZIP64_LOC = 0x07064b50;
+const bytesOf = async (blob, from, to) => new Uint8Array(await blob.slice(from, to).arrayBuffer());
+const num64 = (v, at) => v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
+
+export async function isZip(blob) {
+  if (blob.size < 4) return false;
+  const b = await bytesOf(blob, 0, 4);
+  return new DataView(b.buffer).getUint32(0, true) === ZIP_LOCAL;
+}
+
+export async function textFromZip(blob) {
+  const tailFrom = Math.max(0, blob.size - 66000 - 22);
+  const tail = await bytesOf(blob, tailFrom, blob.size);
+  const tv = new DataView(tail.buffer);
   let eocd = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) {
-    if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === ZIP_END) { eocd = i; break; }
+  if (eocd < 0) throw new Error("that file isn't a zip, or it's damaged");
+  let count = tv.getUint16(eocd + 10, true);
+  let cdSize = tv.getUint32(eocd + 12, true);
+  let cdStart = tv.getUint32(eocd + 16, true);
+  // Zip64: the real values are in the Zip64 end record, found through the locator just before
+  if ((count === 0xffff || cdSize === 0xffffffff || cdStart === 0xffffffff) && eocd >= 20 && tv.getUint32(eocd - 20, true) === ZIP64_LOC) {
+    const at = num64(tv, eocd - 20 + 8);
+    const z = await bytesOf(blob, at, at + 56);
+    const zv = new DataView(z.buffer);
+    if (zv.getUint32(0, true) === ZIP64_END) { count = num64(zv, 32); cdSize = num64(zv, 40); cdStart = num64(zv, 48); }
   }
-  if (eocd < 0) throw new Error("That file isn't a zip.");
-  const count = v.getUint16(eocd + 10, true);
-  let p = v.getUint32(eocd + 16, true);
+  const cd = await bytesOf(blob, cdStart, cdStart + cdSize);
+  const v = new DataView(cd.buffer);
   const dec = new TextDecoder();
-  for (let n = 0; n < count; n++) {
-    if (v.getUint32(p, true) !== 0x02014b50) break;
+  const found = [];
+  let p = 0;
+  for (let n = 0; n < count && p + 46 <= cd.length; n++) {
+    if (v.getUint32(p, true) !== ZIP_CENTRAL) break;
     const method = v.getUint16(p + 10, true);
-    const size = v.getUint32(p + 20, true);
+    let csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
     const nameLen = v.getUint16(p + 28, true), extraLen = v.getUint16(p + 30, true), commentLen = v.getUint16(p + 32, true);
-    const local = v.getUint32(p + 42, true);
-    const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
-    p += 46 + nameLen + extraLen + commentLen;
-    if (!/\.txt$/i.test(name) || /^__MACOSX/.test(name)) continue;
-    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
-    const data = new Uint8Array(buf, start, size);
-    if (method === 0) return dec.decode(data);
-    if (method === 8) {
+    let local = v.getUint32(p + 42, true);
+    const name = dec.decode(cd.subarray(p + 46, p + 46 + nameLen));
+    // Zip64 extra field: 64-bit sizes and offset, in this order, for each value set to 0xFFFFFFFF
+    let e = p + 46 + nameLen;
+    const eEnd = e + extraLen;
+    while (e + 4 <= eEnd) {
+      const id = v.getUint16(e, true), len = v.getUint16(e + 2, true);
+      if (id === 0x0001) {
+        let q = e + 4;
+        if (usize === 0xffffffff) { usize = num64(v, q); q += 8; }
+        if (csize === 0xffffffff) { csize = num64(v, q); q += 8; }
+        if (local === 0xffffffff) { local = num64(v, q); q += 8; }
+      }
+      e += 4 + len;
+    }
+    p = eEnd + commentLen;
+    if (/\.txt$/i.test(name) && !/(^|\/)(__MACOSX|\.)/.test(name)) found.push({ name, method, csize, local });
+  }
+  if (!found.length) throw new Error("no chat text found in that zip");
+  // the chat itself: _chat.txt on iPhone, "WhatsApp Chat with ….txt" on Android
+  const entry = found.find((f) => /(^|\/)_chat\.txt$|whatsapp chat/i.test(f.name)) || found.sort((a, b) => b.csize - a.csize)[0];
+  const head = await bytesOf(blob, entry.local, entry.local + 30);
+  const hv = new DataView(head.buffer);
+  if (hv.getUint32(0, true) !== ZIP_LOCAL) throw new Error("that zip is damaged");
+  const start = entry.local + 30 + hv.getUint16(26, true) + hv.getUint16(28, true);
+  const data = await bytesOf(blob, start, start + entry.csize);
+  if (entry.method === 0) return dec.decode(data);
+  if (entry.method !== 8) throw new Error("this zip uses a compression Raven can't open");
+  if (typeof DecompressionStream === "function") {
+    try {
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
       return await new Response(stream).text();
-    }
-    throw new Error("This zip uses a compression Raven can't open.");
+    } catch (err) { /* fall back to the built-in unzip below */ }
   }
-  throw new Error("No chat text found in that zip.");
+  return dec.decode(inflateRaw(data));
+}
+
+// Plain-JavaScript unzip (raw deflate), for browsers without DecompressionStream
+function inflateRaw(src) {
+  let pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), len = 0;
+  const need = (n) => { if (len + n > out.length) { const o = new Uint8Array(Math.max(out.length * 2, len + n)); o.set(out.subarray(0, len)); out = o; } };
+  const bits = (n) => {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      if (pos >= src.length) throw new Error("the chat text in that zip is cut off");
+      v |= ((src[pos] >> bit) & 1) << i;
+      if (++bit === 8) { bit = 0; pos++; }
+    }
+    return v;
+  };
+  const build = (lengths) => {
+    const counts = new Uint16Array(16), offs = new Uint16Array(16), syms = new Uint16Array(lengths.length);
+    for (const l of lengths) counts[l]++;
+    counts[0] = 0;
+    for (let i = 1; i < 16; i++) offs[i] = offs[i - 1] + counts[i - 1];
+    lengths.forEach((l, s) => { if (l) syms[offs[l]++] = s; });
+    return { counts, syms };
+  };
+  const decode = (t) => {
+    let code = 0, first = 0, index = 0;
+    for (let l = 1; l < 16; l++) {
+      code |= bits(1);
+      const c = t.counts[l];
+      if (code - first < c) return t.syms[index + code - first];
+      index += c; first += c; first <<= 1; code <<= 1;
+    }
+    throw new Error("the chat text in that zip is damaged");
+  };
+  const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  const fixedL = build([...Array(144).fill(8), ...Array(112).fill(9), ...Array(24).fill(7), ...Array(8).fill(8)]);
+  const fixedD = build(Array(30).fill(5));
+  let last = 0;
+  while (!last) {
+    last = bits(1);
+    const type = bits(2);
+    if (type === 0) {
+      if (bit) { bit = 0; pos++; }
+      const n = src[pos] | (src[pos + 1] << 8);
+      pos += 4;
+      need(n); out.set(src.subarray(pos, pos + n), len); len += n; pos += n;
+      continue;
+    }
+    let lt = fixedL, dt = fixedD;
+    if (type === 2) {
+      const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+      const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+      const cl = new Array(19).fill(0);
+      for (let i = 0; i < hclen; i++) cl[ORDER[i]] = bits(3);
+      const ct = build(cl);
+      const lens = [];
+      while (lens.length < hlit + hdist) {
+        const sym = decode(ct);
+        if (sym < 16) lens.push(sym);
+        else if (sym === 16) { const prev = lens[lens.length - 1]; for (let r = bits(2) + 3; r; r--) lens.push(prev); }
+        else if (sym === 17) for (let r = bits(3) + 3; r; r--) lens.push(0);
+        else for (let r = bits(7) + 11; r; r--) lens.push(0);
+      }
+      lt = build(lens.slice(0, hlit)); dt = build(lens.slice(hlit));
+    } else if (type !== 1) throw new Error("the chat text in that zip is damaged");
+    for (;;) {
+      const sym = decode(lt);
+      if (sym < 256) { need(1); out[len++] = sym; continue; }
+      if (sym === 256) break;
+      const li = sym - 257, n = LBASE[li] + bits(LEXT[li]);
+      const di = decode(dt), d = DBASE[di] + bits(DEXT[di]);
+      need(n);
+      for (let k = 0; k < n; k++, len++) out[len] = out[len - d];
+    }
+  }
+  return out.subarray(0, len);
 }
 
 // ---------- Storage ----------
@@ -302,13 +426,20 @@ export function render() {
   );
 }
 
+// Keeps what was there before a change, so a change that can't be saved (storage full) is undone, not lost on reload
+const FULL = "Raven's storage in this browser is full, so the chat wasn't added. Remove old chats here, or pictures and old campaigns, then try again.";
+const snapshot = () => JSON.stringify(wa());
+const restore = (snap) => { const back = JSON.parse(snap); const s = wa(); for (const k of Object.keys(s)) delete s[k]; Object.assign(s, back); };
+
 async function importFiles(files) {
-  let added = 0, chatsTouched = 0, failed = [];
+  let added = 0, chatsTouched = 0;
+  const failed = [];
+  const before = snapshot();
   for (const f of files) {
     try {
-      const text = /\.zip$/i.test(f.name) ? await textFromZip(await f.arrayBuffer()) : await f.text();
+      const text = (await isZip(f)) ? await textFromZip(f) : await f.text();
       const msgs = parseExport(text);
-      if (!msgs.length) { failed.push(f.name); continue; }
+      if (!msgs.length) { failed.push(`${f.name} (no WhatsApp messages found in it)`); continue; }
       let name = chatNameFromFile(f.name);
       if (!name) name = prompt(`Which chat is “${f.name}”? (e.g. Chris Townsend or A Vision of Home)`, "") || f.name;
       const id = findOrCreateChat(name);
@@ -318,11 +449,14 @@ async function importFiles(files) {
       failed.push(`${f.name} (${e.message})`);
     }
   }
-  ctx.save();
+  if (chatsTouched && ctx.save() === false) {
+    restore(before);
+    render();
+    return ctx.toast(FULL);
+  }
   render();
-  ctx.toast(failed.length
-    ? `Couldn't read ${failed.join(", ")}. Use WhatsApp's Export chat file.`
-    : `Imported ${added} new message${added === 1 ? "" : "s"} from ${chatsTouched} chat${chatsTouched === 1 ? "" : "s"}`);
+  const done = chatsTouched ? `Imported ${added} new message${added === 1 ? "" : "s"} from ${chatsTouched} chat${chatsTouched === 1 ? "" : "s"}. ` : "";
+  ctx.toast(failed.length ? `${done}Couldn't read ${failed.join(", ")}. Use the file from WhatsApp's Export chat.` : done.trim());
   autoSummary();
 }
 
@@ -356,6 +490,7 @@ export function initWhatsApp(context) {
   $("waPasteAdd").onclick = () => {
     const text = $("waPasteText").value.trim();
     if (!text) return ctx.toast("Paste some WhatsApp messages first");
+    const before = snapshot();
     let id = $("waPasteChat").value;
     if (!id) {
       const name = prompt("Name of this chat or channel (e.g. A Vision of Home):", "A Vision of Home");
@@ -366,8 +501,8 @@ export function initWhatsApp(context) {
     // a channel post or text without WhatsApp's date line: keep it as one message from now
     if (!msgs.length) msgs = [{ t: Date.now(), a: wa().chats[id].name, x: text.slice(0, 4000) }];
     const added = addMessages(id, msgs);
+    if (ctx.save() === false) { restore(before); render(); return ctx.toast(FULL); }
     $("waPasteText").value = "";
-    ctx.save();
     render();
     ctx.toast(`Added ${added} message${added === 1 ? "" : "s"} to ${wa().chats[id].name}`);
     autoSummary();
