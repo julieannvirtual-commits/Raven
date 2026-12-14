@@ -319,12 +319,13 @@
           <div class="card span-2">
             <div class="card-head">
               <h2>12 PM update <span class="muted small" id="waPeriod"></span></h2>
-              <select id="waHistory" aria-label="Earlier updates" hidden></select>
+              <select id="waHistory" aria-label="Pick an update" hidden></select>
             </div>
             <div id="waSummary"></div>
             <div class="row-gap wa-actions">
               <button class="btn accent" id="waSummarize" type="button">Write the 12 PM update</button>
               <button class="btn" id="waSince" type="button">What's new since 12 PM</button>
+              <button class="btn" id="waWeek" type="button">Last 7 days</button>
               <button class="link-btn" id="waRemind" type="button">🔔 Remind me at 12 PM</button>
             </div>
             <p class="muted small" id="waNext"></p>
@@ -358,7 +359,7 @@
           </div>
 
           <div class="card span-2">
-            <div class="card-head"><h2>Messages since 12 PM yesterday (PH)</h2></div>
+            <div class="card-head"><h2 id="waMsgHead">Messages since 12 PM yesterday (PH)</h2></div>
             <div id="waMessages"></div>
           </div>
         </div>

@@ -40,25 +40,40 @@ export function parseExport(text) {
     if (m) raw.push({ m, rest: m[8] });
     else if (raw.length) raw[raw.length - 1].rest += "\n" + line;
   }
-  // Work out whether dates are month/day or day/month
-  let dayFirst = false, yearFirst = false;
-  for (const { m } of raw) {
-    if (m[1].length === 4) { yearFirst = true; break; }
-    if (+m[1] > 12) { dayFirst = true; break; }
-    if (+m[2] > 12) break;
-  }
-  const out = [];
-  for (const { m, rest } of raw) {
+  // Work out whether dates are month/day or day/month: any day above 12 settles it. If none does
+  // (an export of Dec 1–12 only), take the reading whose newest message is the most recent without
+  // being in the future, so 10/12 is Dec 10 for a phone set to day/month.
+  const yearFirst = raw.some(({ m }) => m[1].length === 4);
+  const timeOf = (m, dayFirst) => {
     let y, mo, d;
     if (yearFirst) [y, mo, d] = [+m[1], +m[2], +m[3]];
     else if (dayFirst) [d, mo, y] = [+m[1], +m[2], +m[3]];
     else [mo, d, y] = [+m[1], +m[2], +m[3]];
     if (y < 100) y += 2000;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
     let h = +m[4];
     const ap = (m[7] || "").toLowerCase();
     if (ap.startsWith("p") && h < 12) h += 12;
     if (ap.startsWith("a") && h === 12) h = 0;
-    const t = new Date(y, mo - 1, d, h, +m[5], +(m[6] || 0)).getTime();
+    return new Date(y, mo - 1, d, h, +m[5], +(m[6] || 0)).getTime();
+  };
+  let dayFirst = false;
+  if (!yearFirst) {
+    const dmy = raw.some(({ m }) => +m[1] > 12), mdy = raw.some(({ m }) => +m[2] > 12);
+    if (dmy !== mdy) dayFirst = dmy;
+    else {
+      const soon = Date.now() + DAY;
+      const times = (df) => raw.map(({ m }) => timeOf(m, df)).filter((t) => t <= soon);
+      const newest = (ts) => ts.reduce((a, b) => Math.max(a, b), -Infinity);
+      const span = (ts) => newest(ts) - ts.reduce((a, b) => Math.min(a, b), Infinity);
+      const a = times(true), b = times(false);
+      // the more recent reading wins; on a tie, the one whose messages sit closer together
+      dayFirst = newest(a) !== newest(b) ? newest(a) > newest(b) : span(a) < span(b);
+    }
+  }
+  const out = [];
+  for (const { m, rest } of raw) {
+    const t = timeOf(m, dayFirst);
     if (Number.isNaN(t)) continue;
     const sep = rest.indexOf(": ");
     // lines without "Name: " are WhatsApp notices (joined, changed the subject...)
@@ -321,29 +336,36 @@ async function summarize(from, to, key) {
   return entry;
 }
 
-// The 12 PM update: if it's due, written automatically once Raven is open after 12 PM PH
+// The 12 PM updates: written automatically once Raven is open after 12 PM PH. Days that were missed
+// (chats imported a few days late) get their own update too, for up to a week back.
+const CATCH_UP_DAYS = 7;
 let autoBusy = false;
 export async function autoSummary() {
   if (!ctx || autoBusy) return;
-  const end = lastNoonPH();
-  const key = phDate(end);
-  const s = wa().summaries[key];
-  const count = messagesBetween(end - DAY, end).reduce((n, g) => n + g.msgs.length, 0);
-  // write it once there are messages, and again only when new ones are imported for that period
-  if (s ? s.count === count : count === 0) return;
   autoBusy = true;
   try {
-    await summarize(end - DAY, end, key);
-    render();
+    const latest = lastNoonPH();
+    for (let i = CATCH_UP_DAYS - 1; i >= 0; i--) {
+      const end = latest - i * DAY, key = phDate(end);
+      const s = wa().summaries[key];
+      const count = messagesBetween(end - DAY, end).reduce((n, g) => n + g.msgs.length, 0);
+      // write it once there are messages, and again only when new ones are imported for that period
+      if (s ? s.count === count : count === 0) continue;
+      await summarize(end - DAY, end, key);
+      render();
+    }
   } catch (e) {
-    /* shown when the user presses the button */
+    /* shown when the user presses a button */
   } finally {
     autoBusy = false;
   }
 }
 
+const labelOf = (k) => (k === "since" ? "Since the last 12 PM" : k === "week" ? "Last 7 days"
+  : `12 PM update · ${new Date(k + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}`);
+
 // ---------- Rendering ----------
-let viewing = null; // summary key being shown
+let viewing = null, picked = false; // summary key being shown; picked: chosen by the user, else the newest
 
 export function render() {
   if (!ctx) return;
@@ -355,15 +377,20 @@ export function render() {
   const keyNow = phDate(end);
   const sums = wa().summaries;
   const keys = Object.keys(sums).sort().reverse();
-  if (!viewing || !sums[viewing]) viewing = sums[keyNow] ? keyNow : keys[0] || null;
+  // newest day first, then the "since 12 PM" and "last 7 days" updates
+  const days = keys.filter((k) => /^\d{4}-/.test(k));
+  const order = [...days, ...["since", "week"].filter((k) => sums[k])];
+  if (!picked || !sums[viewing]) viewing = sums[keyNow] ? keyNow : order[0] || null;
+  const shown = viewing ? sums[viewing] : null;
+  const from = shown ? shown.from : end - DAY, to = shown ? shown.to : end;
 
-  $("waPeriod").textContent = `${fmtPHFull(end - DAY)} – ${fmtPHFull(end)} PH time`;
+  $("waPeriod").textContent = `${fmtPHFull(from)} – ${fmtPHFull(to)} PH time`;
   const samePH = new Date().getTimezoneOffset() === -480;
   $("waNext").textContent = `Next update ${fmtPHFull(end + DAY)} PH time${samePH ? "" : ` (${fmtLocal(end + DAY)} your time)`}. Import the latest exports before then.`;
 
   const sel = $("waHistory");
-  sel.replaceChildren(...keys.map((k) => el("option", { value: k }, k === "since" ? "Since the last 12 PM" : `12 PM update · ${new Date(k + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}`)));
-  sel.hidden = keys.length < 2;
+  sel.replaceChildren(...order.map((k) => el("option", { value: k }, labelOf(k))));
+  sel.hidden = !order.length;
   if (viewing) sel.value = viewing;
 
   const s = viewing && sums[viewing];
@@ -413,8 +440,9 @@ export function render() {
     ...chats.map(([id, c]) => el("option", { value: id }, c.name)),
   );
 
-  // messages in the period
-  const groups = messagesBetween(end - DAY, Date.now());
+  // messages in the update being shown (the latest 24 hours when there is none yet)
+  const groups = messagesBetween(from, shown ? to : Date.now());
+  $("waMsgHead").textContent = shown ? `Messages · ${labelOf(viewing).replace(/^12 PM update · /, "12 PM update, ")}` : "Messages since 12 PM yesterday (PH)";
   $("waMessages").replaceChildren(
     ...(groups.length
       ? groups.map(({ chat, msgs }) => el("details", { class: "wa-group", open: groups.length === 1 ? "" : null },
@@ -422,8 +450,15 @@ export function render() {
           ...msgs.slice(-200).map((m) => el("div", { class: "wa-msg" },
             el("span", { class: "muted small" }, `${fmtPH(m.t, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · ${m.a}`),
             el("div", {}, m.x)))))
-      : [el("p", { class: "muted small" }, "No messages since 12 PM yesterday (PH).")]),
+      : [el("p", { class: "muted small" }, chats.length
+          ? `No messages in this period. The newest message Raven has is from ${newestText()}. Import a new export from WhatsApp to add the latest messages.`
+          : "No messages yet.")]),
   );
+}
+
+function newestText() {
+  const t = Math.max(0, ...Object.values(wa().chats).flatMap((c) => c.messages.slice(-1).map((m) => m.t)));
+  return t ? fmtPHFull(t) + " PH" : "no date";
 }
 
 // Keeps what was there before a change, so a change that can't be saved (storage full) is undone, not lost on reload
@@ -467,7 +502,7 @@ export function initWhatsApp(context) {
     e.target.value = "";
     if (files.length) await importFiles(files);
   };
-  $("waHistory").onchange = () => { viewing = $("waHistory").value; render(); };
+  $("waHistory").onchange = () => { viewing = $("waHistory").value; picked = true; render(); };
 
   const run = async (btn, from, to, key) => {
     btn.disabled = true;
@@ -476,6 +511,7 @@ export function initWhatsApp(context) {
     try {
       await summarize(from, to, key);
       viewing = key;
+      picked = true;
       render();
     } catch (e) {
       ctx.toast(ctx.errorMessage(e));
@@ -486,6 +522,7 @@ export function initWhatsApp(context) {
   };
   $("waSummarize").onclick = () => { const end = lastNoonPH(); run($("waSummarize"), end - DAY, end, phDate(end)); };
   $("waSince").onclick = () => run($("waSince"), lastNoonPH(), Date.now(), "since");
+  $("waWeek").onclick = () => run($("waWeek"), Date.now() - 7 * DAY, Date.now(), "week");
 
   $("waPasteAdd").onclick = () => {
     const text = $("waPasteText").value.trim();
