@@ -1366,7 +1366,7 @@ async function copyRich(html) {
 }
 
 function defaultFooter() {
-  return `—\nDispute Hub Blue\n${state.settings.address || "[Add your business mailing address in Settings]"}\nDon't want these emails? Reply UNSUBSCRIBE and we'll take you off the list.`;
+  return `—\nDispute Hub Blue\n${state.settings.address || "[Add your business mailing address in Gmail setup]"}\nDon't want these emails? Reply UNSUBSCRIBE and we'll take you off the list.`;
 }
 
 function updateCount() {
@@ -1406,7 +1406,8 @@ function renderEmail() {
 async function ensureGmail() {
   if (gmail.isConnected()) return true;
   if (!state.settings.googleClientId) {
-    toast("Add your Google client ID in Settings to send from Raven (see the README for the 5-minute setup).");
+    $("gmailSetup").open = true;
+    toast("Add your Google client ID in Gmail setup (just below Connect Gmail), then Save.");
     return false;
   }
   try {
@@ -2147,9 +2148,7 @@ function bind() {
     $("sSteps").value = state.settings.stepGoal;
     $("sSleep").value = state.settings.sleepGoal;
     $("sPersonalEmail").value = state.settings.personalEmail;
-    $("sGoogleId").value = state.settings.googleClientId || "";
     $("sMail").value = state.settings.mailProvider;
-    $("sAddress").value = state.settings.address;
     $("settings").returnValue = "";
     $("settings").showModal();
   };
@@ -2160,15 +2159,31 @@ function bind() {
     state.settings.stepGoal = Number($("sSteps").value) || 8000;
     state.settings.sleepGoal = Number($("sSleep").value) || 8;
     state.settings.personalEmail = $("sPersonalEmail").value.trim();
-    state.settings.googleClientId = $("sGoogleId").value.trim();
     state.settings.mailProvider = $("sMail").value;
-    const oldFooter = defaultFooter();
-    state.settings.address = $("sAddress").value.trim();
-    if ($("cFooter").value === oldFooter) $("cFooter").value = defaultFooter();
     save();
     renderAll();
     toast("Settings saved");
   });
+  // Gmail setup lives in Dispute Hub Blue → CRM → Email marketing
+  $("gOrigin").textContent = location.origin;
+  const fillGmailSetup = () => {
+    $("gGoogleId").value = state.settings.googleClientId || "";
+    $("gAddress").value = state.settings.address || "";
+    if (!state.settings.googleClientId) $("gmailSetup").open = true;
+  };
+  fillGmailSetup();
+  $("gSave").onclick = () => {
+    const oldFooter = defaultFooter();
+    const id = $("gGoogleId").value.trim();
+    if (id !== (state.settings.googleClientId || "") && gmail.isConnected()) gmail.disconnect();
+    state.settings.googleClientId = id;
+    state.settings.address = $("gAddress").value.trim();
+    if ($("cFooter").value === oldFooter) $("cFooter").value = defaultFooter();
+    save();
+    renderGmailBar();
+    if (id) $("gmailSetup").open = false;
+    toast("Gmail setup saved");
+  };
   $("exportJson").onclick = () => {
     const { apiKey, ...settings } = state.settings; // never export the key
     download(`raven-backup-${dayKey()}.json`, JSON.stringify({ ...state, settings }, null, 2), "application/json");

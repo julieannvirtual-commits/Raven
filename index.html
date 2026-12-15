@@ -263,6 +263,17 @@
               <div class="card-head"><h2 id="cTitle">New campaign</h2><button class="link-btn" id="cNew" type="button">Start new</button></div>
               <div class="form-stack">
                 <div class="gmail-bar" id="gmailBar"></div>
+                <details class="gmail-setup" id="gmailSetup">
+                  <summary>Gmail setup for Dispute Hub Blue</summary>
+                  <label>Google client ID <small class="muted">(to send email from Raven with Gmail)</small>
+                    <input type="text" id="gGoogleId" placeholder="…apps.googleusercontent.com" autocomplete="off" />
+                  </label>
+                  <label>Business mailing address <small class="muted">(goes in the footer of marketing emails)</small>
+                    <input type="text" id="gAddress" placeholder="Street, City, State ZIP" />
+                  </label>
+                  <p class="muted small">In Google Cloud, this client ID's “Authorized JavaScript origins” must include <code id="gOrigin"></code></p>
+                  <button class="btn" type="button" id="gSave">Save</button>
+                </details>
                 <div class="two">
                   <label>Campaign name<input id="cName" placeholder="e.g. December check-in" /></label>
                   <label>Send from<select id="cFrom"></select></label>
@@ -427,9 +438,6 @@
         <input type="password" id="sKey" placeholder="sk-ant-…" autocomplete="off" />
       </label>
       <p class="muted small">Your key is stored only in this browser (localStorage) and sent directly to Anthropic. Create one at console.anthropic.com. Use this on your own device only.</p>
-      <label>Google client ID <small class="muted">(to send email from Raven with Gmail)</small>
-        <input type="text" id="sGoogleId" placeholder="…apps.googleusercontent.com" autocomplete="off" />
-      </label>
       <label>Personal email
         <input type="email" id="sPersonalEmail" placeholder="you@gmail.com" />
       </label>
@@ -439,9 +447,6 @@
           <option value="outlook">Outlook / Microsoft 365</option>
           <option value="mailto">My computer's mail app</option>
         </select>
-      </label>
-      <label>Business mailing address <small class="muted">(goes in the footer of marketing emails)</small>
-        <input type="text" id="sAddress" placeholder="Street, City, State ZIP" />
       </label>
       <label>Daily step goal <input type="number" id="sSteps" min="0" step="500" /></label>
       <label>Sleep goal (hours) <input type="number" id="sSleep" min="0" max="12" step="0.5" /></label>

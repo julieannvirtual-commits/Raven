@@ -619,6 +619,10 @@ dialog.lead-dlg { width: min(1040px, 96vw); max-height: 92vh; overflow: hidden; 
 
 /* Gmail */
 .gmail-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gmail-setup { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.gmail-setup summary { cursor: pointer; font-weight: 600; }
+.gmail-setup[open] { display: grid; gap: 10px; }
+.gmail-setup code { word-break: break-all; }
 .gmail-btn { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; }
 .gmail-on { font-weight: 600; color: #1f7a4a; }
 [data-theme="night"] .gmail-on { color: #7ddba6; }

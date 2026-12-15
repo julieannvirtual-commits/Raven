@@ -59,7 +59,7 @@ One-time setup (about 5 minutes, free), signed in to Google as the account you'l
 2. Go to **APIs & Services → Library**, search for **Gmail API** and click **Enable**.
 3. Go to **Google Auth Platform** (or **OAuth consent screen**) and click **Get started**. App name: Raven. Audience: **Internal** if you use a Google Workspace address like @frontervirtual.com (only your team can use it, and no Google review is needed). For a personal Gmail choose **External**, then add your own address under **Test users**.
 4. Go to **Clients → Create client**, choose **Web application**, and under **Authorized JavaScript origins** add your Raven address, for example https://your-raven.netlify.app (no slash at the end). Click **Create** and copy the **Client ID**.
-5. In Raven, open **Settings**, paste it into **Google client ID** and Save.
+5. In Raven, go to **Dispute Hub Blue → CRM → Email marketing**, open **Gmail setup**, paste it into **Google client ID** and Save.
 6. In **CRM → Email marketing**, click **Connect Gmail** and allow both permissions (send email, and view email so Raven can find replies).
 
 Keep the same Raven address: update your site by dropping the new folder on the same Netlify site's **Deploys** page, not as a new site, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
