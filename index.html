@@ -217,7 +217,10 @@
         </div>
 
         <div class="crm-view active" id="crm-pipeline">
-          <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit.</p>
+          <div class="pipe-tools">
+            <input type="search" id="pipeSearch" class="crm-search" placeholder="🔍 Search leads by name, email, phone, rep…" aria-label="Search leads" />
+            <p class="muted small">Drag a card to move a lead to the next stage, or click it to edit.</p>
+          </div>
           <div class="kanban" id="kanban"></div>
         </div>
 
@@ -226,7 +229,7 @@
             <div class="card-head">
               <h2>Leads &amp; clients</h2>
               <div class="row-gap">
-                <input type="search" id="leadSearch" placeholder="Search…" class="w-auto" />
+                <input type="search" id="leadSearch" class="crm-search" placeholder="🔍 Search name, email, phone…" aria-label="Search leads" />
                 <select id="leadStage"><option value="">All stages</option></select>
                 <select id="leadType"><option value="">All tags</option><option value="direct">Direct clients</option><option value="referral">Partner referrals</option><option value="partner">Partners</option><option value="none">No tag</option></select>
                 <select id="leadStatus"><option value="">All statuses</option><option value="lead">Leads</option><option value="active">Active clients</option><option value="paused">Paused</option><option value="nonpay">Non-payment</option></select>
@@ -464,6 +467,7 @@
 
   <!-- Lead record -->
   <dialog id="leadDlg" class="lead-dlg">
+    <button type="button" class="dlg-x" id="lClose" title="Close" aria-label="Close">✕</button>
     <div class="lead-record">
       <form method="dialog" class="dialog-body lead-details" id="leadForm">
         <div class="lead-head">
@@ -497,13 +501,6 @@
         <datalist id="repList"></datalist>
         <datalist id="partnerList"></datalist>
         <div class="opt-row"><span>Marketing emails</span><span id="lOpt"></span><input type="checkbox" id="lConsent" hidden /></div>
-        <div class="dialog-actions">
-          <button type="button" class="btn ghost danger" id="lDelete">Delete</button>
-          <button type="button" class="btn ghost" id="lEmailBtn">✉️ Email</button>
-          <span class="push-right"></span>
-          <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
-          <button class="btn accent" value="save">Save</button>
-        </div>
       </form>
       <section class="lead-activity" aria-label="Activity">
         <div class="act-tabs" id="actTabs" role="tablist">
@@ -515,6 +512,13 @@
         <div id="actForm" class="act-form"></div>
         <ul class="timeline" id="actList"></ul>
       </section>
+    </div>
+    <div class="dialog-actions lead-foot">
+      <button type="button" class="btn ghost danger" id="lDelete">Delete</button>
+      <button type="button" class="btn ghost" id="lEmailBtn">✉️ Email</button>
+      <span class="push-right"></span>
+      <button class="btn ghost" form="leadForm" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn accent" form="leadForm" value="save">Save</button>
     </div>
   </dialog>
 

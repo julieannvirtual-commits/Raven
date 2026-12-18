@@ -1,6 +1,6 @@
 // Raven offline support: keeps a copy of the app's own files so it opens without a connection.
 // It always tries the network first, so updates show up as soon as you're online.
-const CACHE = "raven-v13";
+const CACHE = "raven-v14";
 const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/files.js", "js/whatsapp.js", "js/editor.js", "js/gmail.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
@@ -27,5 +27,13 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match("index.html"))),
+  );
+});
+
+// clicking a task reminder opens Raven
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow("./"))),
   );
 });

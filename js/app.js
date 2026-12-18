@@ -786,12 +786,16 @@ function filteredLeads() {
       (!tf || (tf === "none" ? !LEAD_TYPES[c.type] : c.type === tf)) &&
       (!st || statusOf(c) === st) &&
       (!rf || (rf === "none" ? !c.rep : c.rep === rf)) &&
-      (!q || [c.name, c.email, c.phone, c.source, c.rep, c.refBy, LEAD_TYPES[c.type] || ""].join(" ").toLowerCase().includes(q)),
+      matchQ(c, q),
   );
 }
+function matchQ(c, q) {
+  return !q || [c.name, c.email, c.phone, c.source, c.rep, c.refBy, LEAD_TYPES[c.type] || "", stageById[c.stage]?.name || ""].join(" ").toLowerCase().includes(q);
+}
+const searchQ = () => $("leadSearch").value.trim().toLowerCase();
 
 // leads shown in the current view: all of them on the pipeline, the filtered list on the Leads tab
-const visibleLeads = () => (crmView === "leads" ? filteredLeads() : crm().contacts);
+const visibleLeads = () => (crmView === "leads" ? filteredLeads() : crm().contacts.filter((c) => matchQ(c, searchQ())));
 
 function renderBulk() {
   const bar = $("bulkBar");
@@ -852,7 +856,8 @@ function renderKanban() {
   const today = dayKey();
   $("kanban").replaceChildren(
     ...STAGES.map((st) => {
-      const items = crm().contacts.filter((c) => c.stage === st.id);
+      const q = searchQ();
+      const items = crm().contacts.filter((c) => c.stage === st.id && matchQ(c, q));
       const total = items.reduce((a, c) => a + Number(c.value || 0), 0);
       const colAll = items.length > 0 && items.every((c) => selectedLeads.has(c.id));
       const col = el(
@@ -966,6 +971,54 @@ function renderLeads() {
   );
 }
 
+// ---- task times and reminders ----
+const REMIND_MIN = 10;
+const taskWhen = (t) => new Date(`${t.due}T${t.time}`).getTime();
+const reminderAt = (t) => taskWhen(t) - REMIND_MIN * 60000;
+
+function askNotifyPermission() {
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+}
+async function notify(title, body) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return false;
+  try {
+    // phones only show notifications through the service worker
+    const reg = await navigator.serviceWorker?.getRegistration?.();
+    if (reg) await reg.showNotification(title, { body, icon: "icons/icon-192.png", tag: title + body });
+    else new Notification(title, { body, icon: "icons/icon-192.png" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+function checkTaskReminders() {
+  const now = Date.now();
+  let changed = false;
+  for (const c of crm().contacts) {
+    for (const t of c.tasks || []) {
+      if (t.done || !t.time || !t.due || t.reminded) continue;
+      const when = taskWhen(t);
+      if (now < when - REMIND_MIN * 60000) continue;
+      t.reminded = true;
+      changed = true;
+      if (now > when + 60 * 60000) continue; // more than an hour past: no reminder
+      const mins = Math.max(0, Math.round((when - now) / 60000));
+      const head = `Task ${mins ? `in ${mins} min` : "now"} · ${c.name}`;
+      const body = `${t.x} at ${fmtTime(when)}${t.rep ? ` (${t.rep})` : ""}`;
+      notify(head, body);
+      toast(`🔔 ${head}: ${body}`);
+      try {
+        const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+        o.connect(g).connect(a.destination);
+        g.gain.value = 0.08;
+        o.start();
+        o.stop(a.currentTime + 0.35);
+      } catch {}
+    }
+  }
+  if (changed) save();
+}
+
 // ---- lead record ----
 
 function openLead(c, opts = {}) {
@@ -994,10 +1047,16 @@ function openLead(c, opts = {}) {
   $("partnerList").replaceChildren(...crm().contacts.filter((x) => x.type === "partner").map((x) => el("option", { value: x.name })));
   renderLeadHead();
   renderActivity();
+  leadSnapAtOpen = leadSnap();
   $("leadDlg").returnValue = "";
   $("leadDlg").showModal();
   if (opts.preset) $("actText")?.focus();
 }
+
+// what the form holds, to tell whether anything changed since it opened
+let leadSnapAtOpen = "";
+const LEAD_FIELDS = ["lName", "lPhone", "lEmail", "lStageSel", "lStatus", "lType", "lRefBy", "lRep", "lValue", "lSource", "lFollow"];
+const leadSnap = () => JSON.stringify([...LEAD_FIELDS.map((id) => $(id).value), $("lConsent").checked]);
 
 function renderLeadHead() {
   const stage = $("lStageSel").value;
@@ -1107,6 +1166,7 @@ function renderActivity() {
         "div",
         { class: "act-row" },
         el("input", { id: "actDue", type: "date", "aria-label": "Due date" }),
+        el("input", { id: "actTime", type: "time", class: "task-time", "aria-label": "Time", title: "Time (you get a reminder 10 minutes before)" }),
         el("input", { id: "actBy", list: "repList", placeholder: "For who", value: c.rep || crm().lastBy || state.settings.name || "", "aria-label": "Task for" }),
         el("button", { type: "button", class: "btn accent", onclick: addTask }, "Add task"),
       ),
@@ -1119,7 +1179,7 @@ function renderActivity() {
   } else form.replaceChildren();
 
   if (actTab === "tasks") {
-    const tasks = [...(c.tasks || [])].sort((a, b) => a.done - b.done || (a.due || "9").localeCompare(b.due || "9"));
+    const tasks = [...(c.tasks || [])].sort((a, b) => a.done - b.done || `${a.due || "9"} ${a.time || "99"}`.localeCompare(`${b.due || "9"} ${b.time || "99"}`));
     const today = dayKey();
     list.replaceChildren(
       ...(tasks.length
@@ -1135,7 +1195,8 @@ function renderActivity() {
                 el(
                   "div",
                   { class: "act-meta" },
-                  t.due ? el("span", { class: !t.done && t.due < today ? "late" : !t.done && t.due === today ? "today" : "" }, `Due ${t.due === today ? "today" : fmtDate(`${t.due}T12:00`)}`) : null,
+                  t.due ? el("span", { class: !t.done && (t.time ? taskWhen(t) < Date.now() : t.due < today) ? "late" : !t.done && t.due === today ? "today" : "" }, `Due ${t.due === today ? "today" : fmtDate(`${t.due}T12:00`)}${t.time ? ` at ${fmtTime(taskWhen(t))}` : ""}`) : null,
+                  t.time && !t.done ? el("span", { title: "Reminder 10 minutes before" }, `🔔 ${fmtTime(reminderAt(t))}`) : null,
                   t.rep ? el("span", {}, t.rep) : null,
                   t.done && t.doneAt ? el("span", {}, `Done ${shortDate(t.doneAt)}`) : null,
                 ),
@@ -1219,8 +1280,12 @@ function addNote() {
 function addTask() {
   const x = $("actText").value.trim();
   if (!x) return $("actText").focus();
-  (editingLead.tasks ||= []).push({ id: uid(), t: Date.now(), x, due: $("actDue").value, rep: $("actBy").value.trim(), done: false });
-  commitActivity("Task added");
+  let due = $("actDue").value;
+  const time = $("actTime").value;
+  if (time && !due) due = dayKey();
+  (editingLead.tasks ||= []).push({ id: uid(), t: Date.now(), x, due, time, rep: $("actBy").value.trim(), done: false });
+  if (time) askNotifyPermission();
+  commitActivity(time ? `Task added. Reminder at ${fmtTime(reminderAt({ due, time }))}` : "Task added");
 }
 function toggleTask(t, done) {
   t.done = done;
@@ -1785,8 +1850,14 @@ function bindCrm() {
     }),
   );
   $("newLead").onclick = () => openLead(null);
+  $("lClose").onclick = () => $("leadDlg").close("close");
   $("leadDlg").addEventListener("close", () => {
-    if ($("leadDlg").returnValue === "save") saveLeadFromDialog();
+    const rv = $("leadDlg").returnValue;
+    if (rv === "save") return saveLeadFromDialog();
+    // closed with ✕ or Esc with changes not saved yet: offer to keep them
+    if (rv !== "cancel" && rv !== "deleted" && editingLead && leadSnap() !== leadSnapAtOpen && $("lName").value.trim()) {
+      if (confirm(`Save your changes to ${$("lName").value.trim()}?\n\nOK = Save    Cancel = Don't save`)) saveLeadFromDialog();
+    }
   });
   $("lDelete").onclick = () => {
     if (!editingLead || !confirm(`Delete ${editingLead.name}?`)) return;
@@ -1808,7 +1879,15 @@ function bindCrm() {
     }
     window.open(composeUrl(inboxesFor("dhb")[0], to, "", `Hi ${firstName($("lName").value)},\n\n`), "_blank", "noopener");
   };
-  $("leadSearch").oninput = () => (renderLeads(), renderBulk());
+  // one search for Pipeline and Leads: typing in either fills the other
+  const onSearch = (e) => {
+    $("leadSearch").value = $("pipeSearch").value = e.target.value;
+    renderKanban();
+    renderLeads();
+    renderBulk();
+  };
+  $("leadSearch").oninput = onSearch;
+  $("pipeSearch").oninput = onSearch;
   $("leadStage").onchange = () => (renderLeads(), renderBulk());
   $("leadType").onchange = () => (renderLeads(), renderBulk());
   $("leadStatus").onchange = () => (renderLeads(), renderBulk());
@@ -2278,6 +2357,10 @@ initWhatsApp({
 bind();
 renderAll();
 setInterval(tick, 1000);
+
+// ---- task reminders: 10 minutes before a task's time (while Raven is open in a tab or installed app) ----
+setInterval(checkTaskReminders, 20000);
+checkTaskReminders();
 // refresh habit card when the day rolls over
 let lastDay = dayKey();
 setInterval(() => {
