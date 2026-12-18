@@ -13,6 +13,27 @@ let clientId = "";
 export const isConnected = () => !!token && Date.now() < expires - 60_000;
 export const address = () => account;
 
+// Google's sign-in script, loaded ahead of the click so the Google window isn't blocked as a pop-up
+export const preload = () => loadScript().catch(() => {});
+
+// Google's own error codes, in plain words with the fix
+export function explain(err) {
+  const m = `${err?.code || ""} ${err?.message || err || ""}`;
+  if (/accessNotConfigured|has not been used in project|SERVICE_DISABLED|is disabled/i.test(m))
+    return "The Gmail API isn't turned on for your Google Cloud project yet. In Google Cloud Console, open APIs & Services → Library, search Gmail API, click Enable, wait a minute, then try again.";
+  if (/access_denied|not completed the Google verification|has not completed/i.test(m))
+    return "Google blocked the sign-in. Your Google app is still in Testing: in Google Cloud Console, open Google Auth Platform → Audience (or OAuth consent screen), add your Gmail address under Test users, Save, then try again.";
+  if (/origin_mismatch|redirect_uri_mismatch|idpiframe_initialization_failed|not a valid origin/i.test(m))
+    return `Google doesn't recognise this site. In Google Cloud Console → Credentials, open your OAuth client and add ${location.origin} to Authorized JavaScript origins, Save, wait a few minutes, then try again.`;
+  if (/invalid_client|deleted_client|unauthorized_client/i.test(m))
+    return "Google doesn't recognise the Google client ID. Copy the Client ID again from Google Cloud Console → Credentials and paste it in Gmail setup (Dispute Hub Blue → CRM → Email marketing).";
+  if (/popup_failed_to_open|popup.*block/i.test(m))
+    return "Your browser blocked the Google sign-in window. Allow pop-ups for this site (the icon at the right of the address bar), then click Send with Gmail again.";
+  if (/insufficient|scope|Insufficient Permission/i.test(m))
+    return "Gmail didn't get permission to send. Click Send with Gmail again and tick both boxes (send email and view email) in the Google window.";
+  return err?.message || String(err || "Gmail didn't work.");
+}
+
 function loadScript() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((ok, fail) => {
@@ -36,7 +57,8 @@ export async function connect(id, { quiet = false } = {}) {
   const resp = await new Promise((ok, fail) => {
     client ||= window.google.accounts.oauth2.initTokenClient({ client_id: id, scope: SCOPES, callback: () => {} });
     client.callback = (r) => (r.error ? fail(new Error(r.error_description || r.error)) : ok(r));
-    client.error_callback = (e) => fail(new Error(e?.type === "popup_closed" ? "The Google window was closed before you finished." : e?.message || "Google sign-in didn't finish."));
+    client.error_callback = (e) =>
+      fail(new Error(e?.type === "popup_closed" ? "The Google window was closed before you finished." : e?.type === "popup_failed_to_open" ? "popup_failed_to_open" : e?.message || "Google sign-in didn't finish."));
     client.requestAccessToken({ prompt: quiet ? "" : account ? "" : "consent" });
   });
   if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, ...SCOPES.split(" "))) {
@@ -75,7 +97,7 @@ async function call(path, opts = {}) {
   if (res.status === 429 || /rateLimit|dailyLimit|userRateLimit|quota/i.test(reason)) {
     throw Object.assign(new Error("Gmail's sending limit was reached. Wait a while (or until tomorrow) and continue; Raven remembers who already got it."), { code: "limit" });
   }
-  throw new Error(detail.message || `Gmail said no (${res.status}).`);
+  throw Object.assign(new Error(detail.message || `Gmail said no (${res.status}).`), { code: reason });
 }
 
 // ---- building the email ----

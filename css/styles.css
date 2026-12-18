@@ -602,6 +602,7 @@ dialog.lead-dlg[open] { display: flex; flex-direction: column; }
 .act-tabs button[data-count]:not([data-count=""])::after { content: " " attr(data-count); opacity: 0.75; }
 .act-form { display: flex; flex-direction: column; gap: 8px; }
 .act-form:empty { display: none; }
+.act-err { margin: 0; padding: 8px 10px; border-radius: 8px; border-left: 4px solid #7a1f3d; background: rgba(122, 31, 61, 0.08); color: inherit; font-size: 0.9rem; line-height: 1.45; }
 .act-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .act-row > * { flex: 1 1 140px; min-width: 0; }
 .act-row > .btn { flex: 0 0 auto; }

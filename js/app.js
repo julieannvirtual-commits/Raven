@@ -1050,6 +1050,7 @@ function openLead(c, opts = {}) {
   leadSnapAtOpen = leadSnap();
   $("leadDlg").returnValue = "";
   $("leadDlg").showModal();
+  if (state.settings.googleClientId) gmail.preload();
   if (opts.preset) $("actText")?.focus();
 }
 
@@ -1255,8 +1256,17 @@ async function sendLeadEmail() {
   const x = $("actText").value.trim();
   if (!subject) return $("actSubject").focus();
   if (!x) return $("actText").focus();
-  if (!(await ensureGmail())) return;
   const btn = $("actSend");
+  const showErr = (msg) => {
+    let p = $("actErr");
+    if (!p) {
+      p = el("p", { id: "actErr", class: "act-err", role: "alert" });
+      $("actForm").append(p);
+    }
+    p.textContent = msg;
+  };
+  $("actErr")?.remove();
+  if (!(await ensureGmail(showErr))) return;
   btn.disabled = true;
   btn.textContent = "Sending…";
   try {
@@ -1265,7 +1275,7 @@ async function sendLeadEmail() {
     logAct(editingLead, "email", `${subject}\n\n${x}`, { d: "out", by: rememberBy(), th: r.threadId, gm: r.id });
     commitActivity(`Email sent to ${firstName($("lName").value)}`);
   } catch (err) {
-    toast(err.message);
+    showErr(gmail.explain(err));
     btn.disabled = false;
     btn.textContent = "Send with Gmail";
   }
@@ -1468,11 +1478,12 @@ function renderEmail() {
 }
 
 // ---- Gmail ----
-async function ensureGmail() {
+// report: where to show a problem (the contact window shows it inside the window, where it can be read)
+async function ensureGmail(report = toast) {
   if (gmail.isConnected()) return true;
   if (!state.settings.googleClientId) {
     $("gmailSetup").open = true;
-    toast("Add your Google client ID in Gmail setup (just below Connect Gmail), then Save.");
+    report("Add your Google client ID first: Dispute Hub Blue → CRM → Email marketing → Gmail setup, then Save.");
     return false;
   }
   try {
@@ -1484,7 +1495,7 @@ async function ensureGmail() {
     checkReplies(true);
     return true;
   } catch (err) {
-    toast(err.message);
+    report(gmail.explain(err));
     return false;
   }
 }
@@ -2256,6 +2267,7 @@ function bind() {
     const id = $("gGoogleId").value.trim();
     if (id !== (state.settings.googleClientId || "") && gmail.isConnected()) gmail.disconnect();
     state.settings.googleClientId = id;
+    if (id) gmail.preload();
     state.settings.address = $("gAddress").value.trim();
     if ($("cFooter").value === oldFooter) $("cFooter").value = defaultFooter();
     save();
