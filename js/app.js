@@ -124,6 +124,31 @@ function defaultState() {
   };
 }
 
+const BOOKING_URL = "https://calendly.com/team-frontervirtual/30min";
+const BOOKING_RE =
+  /https?:\/\/(?:www\.)?(?:calendly\.com|cal\.com|tidycal\.com|savvycal\.com|zcal\.co|youcanbook\.me|[\w-]+\.youcanbook\.me|(?:app|[\w-]+)\.acuityscheduling\.com|meetings\.hubspot\.com|go\.oncehub\.com|calendar\.app\.google|calendar\.google\.com\/calendar\/(?:appointments|u\/\d+\/appointments))[^\s"'<>)\]]*|https?:\/\/[^\s"'<>)\]]*\/widget\/bookings?\/[^\s"'<>)\]]*/gi;
+let bookingMoved = 0;
+function replaceBookingLinks(root) {
+  const SKIP = new Set(["activity", "sent", "history", "messages", "log", "migrations"]);
+  let n = 0;
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    for (const k of Object.keys(o)) {
+      if (SKIP.has(k)) continue;
+      const v = o[k];
+      if (typeof v === "string") {
+        const nv = v.replace(BOOKING_RE, (m) => {
+          const tail = m.match(/[.,;:!?]+$/)?.[0] || ""; // a full stop after the link stays
+          return m.startsWith(BOOKING_URL) ? m : (n++, BOOKING_URL + tail);
+        });
+        if (nv !== v) o[k] = nv;
+      } else walk(v);
+    }
+  };
+  walk(root);
+  return n;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -156,6 +181,12 @@ function load() {
       }
       s.migrations.push("links-2");
     }
+    // one-time: every saved booking link (Calendly, Cal.com, GHL booking widgets and the like) now points to the team's Calendly.
+    // What was already sent (activity, campaign send lists, WhatsApp history) is left as it was.
+    if (!s.migrations.includes("booking-link-1")) {
+      bookingMoved = replaceBookingLinks(s);
+      s.migrations.push("booking-link-1");
+    }
     if (!s.migrations.includes("crm-activity-1")) {
       for (const c of s.crm?.contacts || []) {
         if (c.notes && c.notes.trim()) (c.activity ||= []).push({ id: Math.random().toString(36).slice(2, 10), t: c.created || Date.now(), k: "note", x: c.notes.trim() });
@@ -183,6 +214,11 @@ const save = () => {
     return false;
   }
 };
+setTimeout(() => {
+  if (!bookingMoved) return;
+  save();
+  toast(`Updated ${bookingMoved} booking ${bookingMoved === 1 ? "link" : "links"} to ${BOOKING_URL.replace("https://", "")}`);
+}, 1200);
 const FULL_MSG = "Raven's storage in this browser is full, so that change wasn't saved. Remove some pictures or old campaigns, then try again.";
 
 // ---------- Helpers ----------
