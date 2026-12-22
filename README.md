@@ -7,7 +7,7 @@ An all-in-one portal for work and personal life. Switch between workspaces, cloc
 | Workspace | Colors | What's in it |
 |---|---|---|
 | **Personal** | White & gray | Daily rhythm: Bible & devotion, exercise & steps, sleep, read 1 chapter (with a 7-day view) |
-| **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
+| **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, a **Book a call** link to the team Calendly, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
 | **Pennstate LLC** | Burgundy & black | Credit repair business, kept separate from Dispute Hub Blue. Links to the **Team Reports** dashboard, DisputeFox, Dispute Engine, the RG Pennstar Mastersheets, GHL (Data Command Center and Customer Support opportunities) and the team's Slack channels |
 | **CantquitChris** (with Chris Townsend) | Black & gold | The admin@cantquitchris.com inbox, a link to Chris's system (avisionofhome.com dashboard), and a **WhatsApp** tab with a daily 12 PM update |
 
