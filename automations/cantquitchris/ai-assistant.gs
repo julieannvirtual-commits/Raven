@@ -8,7 +8,8 @@
  *
  * Anything it shouldn't answer on its own (money, refunds, complaints, legal, anything not in
  * the KNOWLEDGE below) gets a short holding reply and the Gmail label "CQC needs Julie", so you
- * can pick it up from the Gmail app on your phone.
+ * can pick it up from the Gmail app on your phone. From then on it stays out of that thread until
+ * you take the label off. An email it can't get an answer for gets the label too.
  *
  * It never replies to: emails without the tag (unless the thread is already an assistant thread),
  * newsletters and automatic emails, your own @cantquitchris.com team, emails sent to an address in
@@ -46,7 +47,7 @@ const ESCALATE_LABEL = 'CQC needs Julie';
 // Taken from avisionofhome.com. Edit it as things change. Don't put anything here you wouldn't want a client to read.
 const KNOWLEDGE = `
 - CantquitChris (CQC) is Chris Townsend's business. Its offer is A Vision of Home (avisionofhome.com).
-- ${OWNER_NAME} is ${OWNER_TITLE}. She runs this inbox (admin@cantquitchris.com) and is the person to reach for anything Raven can't handle.
+- ${OWNER_NAME} is ${OWNER_TITLE}. They run this inbox (admin@cantquitchris.com) and are the person to reach for anything Raven can't handle.
 
 A Vision of Home
 - Its promise: "Understand your home, plan for what comes next, and build greater value, joy and pride in where you live." Motto: "Every home beautiful. Every homeowner financially strong."
@@ -71,6 +72,10 @@ Do not answer on your own (escalate): prices, discounts, financing or insurance 
 `;
 
 // ---------- No need to edit below ----------
+
+const MAX_TRIES = 6; // after this many failed attempts (about 30 minutes) the email goes to Julie
+const MAX_REPLIES_PER_THREAD = 10; // then it goes to Julie, so two robots can't answer each other forever
+const MAX_RUN_MS = 4 * 60 * 1000; // Google stops a script after 6 minutes; the rest waits for the next run
 
 const MODEL = 'claude-opus-5-6';
 const SKIP_FROM = /(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|bounce|newsletter|calendar-notification|invitations?@)/i;
@@ -101,59 +106,125 @@ function assistantCheck() {
   const props = PropertiesService.getScriptProperties();
   const start = Number(props.getProperty('ASSISTANT_START') || 0);
   if (!start) throw new Error('Run assistantSetup() once first.');
-  if (!props.getProperty('ANTHROPIC_API_KEY')) throw new Error('Add ANTHROPIC_API_KEY in Project Settings → Script properties.');
-  const handled = JSON.parse(props.getProperty('ASSISTANT_HANDLED') || '{}');
+  assistantKey();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return; // the previous run is still busy
+  try {
+    assistantRun(props, start);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function assistantRun(props, start) {
+  const began = Date.now();
+  const handled = JSON.parse(props.getProperty('ASSISTANT_HANDLED') || '{}'); // thread id → last message dealt with
+  const failed = JSON.parse(props.getProperty('ASSISTANT_FAILED') || '{}'); // message id → failed attempts
   const me = Session.getEffectiveUser().getEmail().toLowerCase();
   const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
   const escLabel = GmailApp.getUserLabelByName(ESCALATE_LABEL) || GmailApp.createLabel(ESCALATE_LABEL);
   const tagRe = new RegExp('^\\s*((re|fwd?|fw)\\s*:\\s*)*' + SUBJECT_TAG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const skipAddress = (a) => a === me || a.endsWith('@' + OWN_DOMAIN) || SKIP_FROM.test(a);
+  let gaveUp = '';
+
+  // Saved before anything is sent, so a run that stops halfway can't answer the same message twice.
+  const markHandled = (thread, m) => {
+    delete handled[thread.getId()];
+    handled[thread.getId()] = m.getId();
+    delete failed[m.getId()];
+    assistantSave(props, 'ASSISTANT_HANDLED', handled, 150);
+    assistantSave(props, 'ASSISTANT_FAILED', failed, 50);
+  };
 
   const threads = GmailApp.search(`newer_than:3d -from:me (subject:"${SUBJECT_TAG}" OR label:"${LABEL}")`, 0, 30);
   for (const thread of threads) {
+    if (Date.now() - began > MAX_RUN_MS) break;
     const msgs = thread.getMessages();
     const m = msgs[msgs.length - 1];
     if (handled[thread.getId()] === m.getId()) continue; // already answered this message
     if (m.getDate().getTime() < start) continue;
-    const fromRaw = m.getFrom();
-    const from = (fromRaw.match(/<([^>]+)>/) || [, fromRaw])[1].trim().toLowerCase();
-    if (!from || from === me || from.endsWith('@' + OWN_DOMAIN)) continue;
-    const inAssistantThread = thread.getLabels().some((l) => l.getName() === LABEL);
-    if (!inAssistantThread && !tagRe.test(thread.getFirstMessageSubject())) continue;
-    if (SKIP_FROM.test(from) || assistantIsBulk(m)) continue;
+    const from = assistantAddress(m.getFrom());
+    if (!from || skipAddress(from)) continue;
+    const labels = thread.getLabels().map((l) => l.getName());
+    if (labels.includes(ESCALATE_LABEL)) continue; // Julie has this one
+    if (!labels.includes(LABEL) && !tagRe.test(thread.getFirstMessageSubject())) continue;
+    if (assistantIsBulk(m)) continue;
+    const replyTo = m.getReplyTo();
+    if (replyTo && skipAddress(assistantAddress(replyTo))) continue; // the reply would go to one of these
     if (ALLOWED_SENDERS.length && !ALLOWED_SENDERS.map((a) => a.toLowerCase()).includes(from)) continue;
     const to = (m.getTo() + ',' + m.getCc()).toLowerCase();
     if (SKIP_TO.some((a) => to.includes(a.toLowerCase()))) continue;
+
+    const ours = msgs.filter((x) => !x.isDraft() && assistantAddress(x.getFrom()) === me);
+    if (ours.length >= MAX_REPLIES_PER_THREAD) {
+      markHandled(thread, m);
+      thread.addLabel(escLabel);
+      continue;
+    }
 
     let result;
     try {
       result = askClaude(threadTranscript(msgs, me));
     } catch (e) {
       console.error('Claude call failed for "' + thread.getFirstMessageSubject() + '": ' + e.message);
-      continue; // tries again on the next run
+      failed[m.getId()] = (failed[m.getId()] || 0) + 1;
+      if (failed[m.getId()] >= MAX_TRIES) {
+        markHandled(thread, m);
+        thread.addLabel(escLabel);
+        gaveUp = e.message;
+      } else {
+        assistantSave(props, 'ASSISTANT_FAILED', failed, 50);
+      }
+      continue; // tries again on the next run, unless it went to Julie
     }
+
+    markHandled(thread, m);
     thread.addLabel(label);
     if (!result) {
       thread.addLabel(escLabel); // Claude declined; leave it for Julie, no reply sent
-    } else {
+      continue;
+    }
+    if (result.escalate) {
+      thread.addLabel(escLabel);
+      console.log('For Julie: "' + thread.getFirstMessageSubject() + '": ' + result.reason);
+    }
+    try {
       const opts = { name: FROM_NAME, htmlBody: assistantHtml(result.reply) };
       if (MODE === 'draft') m.createDraftReply(result.reply, opts);
       else m.reply(result.reply, opts);
-      if (result.escalate) thread.addLabel(escLabel);
+    } catch (e) {
+      console.error('Gmail could not reply to "' + thread.getFirstMessageSubject() + '": ' + e.message);
+      thread.addLabel(escLabel); // not retried, in case it did go out
     }
-    handled[thread.getId()] = m.getId();
   }
-  const keep = {};
-  for (const t of threads) if (handled[t.getId()]) keep[t.getId()] = handled[t.getId()];
-  props.setProperty('ASSISTANT_HANDLED', JSON.stringify(keep));
+  // Makes the run show as failed, so Google emails a failure notice to this account.
+  if (gaveUp) throw new Error('Passed an email to Julie because Claude could not be reached: ' + gaveUp);
 }
 
-// The thread as plain text, oldest first, with quoted earlier messages trimmed off.
+// Keeps only the newest entries: Google allows 9 KB per saved value.
+function assistantSave(props, name, map, max) {
+  props.setProperty(name, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-max))));
+}
+
+// "Maria <maria@example.com>" → maria@example.com. The address is the last <...>; a display name can contain others.
+function assistantAddress(raw) {
+  return ((raw.match(/<([^<>]+)>[^<>]*$/) || [, raw])[1]).trim().toLowerCase();
+}
+
+function assistantKey() {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) throw new Error('Add ANTHROPIC_API_KEY in Project Settings → Script properties.');
+  return key;
+}
+
+// The thread as plain text, oldest first, with quoted earlier messages trimmed off and unsent drafts left out.
 function threadTranscript(msgs, me) {
-  const parts = msgs.slice(-12).map((x) => {
-    const who = x.getFrom().toLowerCase().includes(me) ? 'CantquitChris (us)' : x.getFrom();
-    let body = x.getPlainBody() || '';
-    body = body.split(/\r?\n(?:On .{5,200}wrote:|-----Original Message-----|From: .+\r?\nSent: )/)[0];
-    body = body.split(/\r?\n/).filter((l) => !/^\s*>/.test(l)).join('\n').trim().slice(0, 8000);
+  const parts = msgs.filter((x) => !x.isDraft()).slice(-12).map((x) => {
+    const who = assistantAddress(x.getFrom()) === me ? 'CantquitChris (us)' : x.getFrom();
+    const body = (x.getPlainBody() || '')
+      .split(/\r?\n(?:-----Original Message-----|From: .+\r?\nSent: )/)[0]
+      .replace(/(^|\n)On .{5,200}wrote:[ \t]*(?=\r?\n)/g, '$1')
+      .split(/\r?\n/).filter((l) => !/^\s*>/.test(l)).join('\n').trim().slice(0, 8000);
     return `--- From: ${who}\nDate: ${x.getDate().toISOString()}\nSubject: ${x.getSubject()}\n\n${body}`;
   });
   return 'Email thread (oldest first). Write the reply to the last message.\n\n' + parts.join('\n\n');
@@ -166,7 +237,7 @@ function askClaude(transcript) {
     contentType: 'application/json',
     muteHttpExceptions: true,
     headers: {
-      'x-api-key': PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'),
+      'x-api-key': assistantKey(),
       'anthropic-version': '2026-10-21',
       'anthropic-beta': 'server-side-fallback-2026-07-01',
     },
@@ -180,7 +251,8 @@ function askClaude(transcript) {
     }),
   });
   const code = res.getResponseCode();
-  const data = JSON.parse(res.getContentText() || '{}');
+  let data = {};
+  try { data = JSON.parse(res.getContentText()); } catch (e) { /* an outage can return a web page instead */ }
   if (code !== 200) throw new Error(`Anthropic API ${code}: ${(data.error && data.error.message) || res.getContentText().slice(0, 300)}`);
   if (data.stop_reason === 'refusal') return null;
   const texts = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text);
@@ -189,7 +261,7 @@ function askClaude(transcript) {
   if (!reply) throw new Error('No reply in the answer (stop: ' + data.stop_reason + ')');
   return {
     reply,
-    escalate: /<escalate>\s*yes/i.test(out),
+    escalate: !/<escalate>\s*no\b/i.test(out), // anything unclear goes to Julie
     reason: ((out.match(/<reason>([\s\S]*?)<\/reason>/) || [])[1] || '').trim(),
   };
 }
@@ -209,6 +281,7 @@ function assistantHtml(text) {
 
 // Run once: checks every 5 minutes from now on.
 function assistantSetup() {
+  assistantKey();
   ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'assistantCheck').forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('assistantCheck').timeBased().everyMinutes(5).create();
   PropertiesService.getScriptProperties().setProperty('ASSISTANT_START', String(Date.now()));
