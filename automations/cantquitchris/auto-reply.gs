@@ -38,6 +38,9 @@ const LABEL = 'CQC auto-replied';
 // To include one again, delete it from the list and Save.
 const SKIP_TO = ['chris@cantquitchris.com'];
 
+// Emails whose subject starts with this are left to the AI assistant (ai-assistant.gs), if you install it.
+const ASSISTANT_TAG = 'CQC Support';
+
 // ---------- No need to edit below ----------
 
 const SKIP_FROM = /(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|bounce|newsletter|calendar-notification|invitations?@)/i;
@@ -62,6 +65,7 @@ function autoReply() {
     if (!from || from === me || from.endsWith('@' + OWN_DOMAIN)) continue;
     if (SKIP_FROM.test(from) || isBulk(m)) { thread.addLabel(label); continue; }
     if (msgs.some((x) => x.getFrom().toLowerCase().includes(me))) continue; // you already answered in this thread
+    if (ASSISTANT_TAG && new RegExp('^\\s*((re|fwd?|fw)\\s*:\\s*)*' + ASSISTANT_TAG, 'i').test(thread.getFirstMessageSubject())) continue;
     const to = (m.getTo() + ',' + m.getCc()).toLowerCase();
     if (SKIP_TO.some((a) => to.includes(a.toLowerCase()))) { thread.addLabel(label); continue; } // sent to a skipped address
     if (replied[from] && now - replied[from] < gap) { thread.addLabel(label); continue; }

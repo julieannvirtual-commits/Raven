@@ -22,3 +22,33 @@ To turn it off: choose **turnOff** → **Run**. To change the message later: edi
 Add **admin@cantquitchris.com** to the **Gmail app** on your phone (iPhone or Android): Gmail → your profile picture (top right) → **Add another account** → **Google** → sign in. Turn on notifications for that account (Gmail → Settings → admin@cantquitchris.com → Notifications → All). Switch accounts by tapping the profile picture.
 
 The auto-reply sits in the same thread, so when the person writes back you just open the thread and reply from your phone.
+
+---
+
+# AI assistant (CQC only), like "Dot"
+
+`ai-assistant.gs` answers emails to **admin@cantquitchris.com** whose subject starts with **CQC Support** (for example *CQC Support - can't log in*). It reads the whole thread, has Claude write the reply, and answers in the same thread as **Raven, Julie's AI assistant**. When the person writes back, it keeps going in that thread. It checks every 5 minutes, day and night.
+
+- It answers only from the **KNOWLEDGE** list at the top of the script and the email itself. Fill in the [brackets] before turning it on.
+- Money, refunds, cancellations, complaints, legal or medical questions, requests to meet Chris, or anything it doesn't know: it sends a short holding reply and adds the label **CQC needs Julie**. Reply to those yourself from the Gmail app.
+- It never asks for passwords or codes, and it ignores emails sent to chris@cantquitchris.com (for now), your own team, newsletters and no-reply senders.
+- Set `MODE = 'draft'` if you'd rather it save each reply as a Gmail draft for you to check and send.
+- The auto-reply (`auto-reply.gs`) leaves **CQC Support** emails to the assistant, so you can run both.
+
+## What it needs
+
+An **Anthropic API key**. Each reply is billed to that account by usage, typically a few cents per email. Get one at **platform.claude.com** → sign in or create an account → **API keys** → **Create key**, and add billing there. The script uses Claude Opus 5.6, which needs the account's standard 30-day data retention (the default).
+
+## Install (about 10 minutes, once)
+
+1. Sign in to Google as **admin@cantquitchris.com** → **script.google.com** → **New project**, name it `CQC AI assistant`. Use a separate project from the auto-reply.
+2. Paste all of `ai-assistant.gs`, **Save**.
+3. Fill in the **KNOWLEDGE** list (and change `SUBJECT_TAG`, the name or the signature if you like). **Save**.
+4. Click the gear (**Project Settings**) → **Script properties** → **Add script property**: name `ANTHROPIC_API_KEY`, value your key → **Save**. The key stays in this Google project only; don't paste it into emails or chats.
+5. Back in the editor, choose **assistantTest** → **Run** (allow the permissions as for the auto-reply). Open **Execution log** to read the reply it wrote to a sample email. Nothing is sent.
+6. When the reply looks right, choose **assistantSetup** → **Run**. It's on.
+7. Send yourself a test from another email address with the subject **CQC Support - test**. A reply should arrive within about 5 minutes.
+
+To turn it off: **assistantTurnOff** → **Run**.
+
+Tell people how to reach it, for example: *"For help, email admin@cantquitchris.com with a subject starting **CQC Support**. Raven, our AI assistant, will reply, and Julie steps in for anything it can't handle."*
