@@ -1,15 +1,12 @@
-# Netlify publishes Raven from this file each time the published branch changes.
-# There is nothing to compile. The command only copies Raven's own files into
-# _site, so automations/ and README.md stay off the public website.
-# If you add a new top-level file or folder that Raven needs, add it here too.
+# Raven's Netlify address (stalwart-rugelach-cd0a93.netlify.app) is retired.
+# The official Raven is https://julieannvirtual-commits.github.io/Raven/ (GitHub Pages).
+# Netlify now publishes only the "Raven has moved" page in retired-netlify/. If someone still has
+# data saved at the old address, that page offers a download before sending them on.
 [build]
-  command = "rm -rf _site && mkdir _site && cp -R index.html sw.js manifest.webmanifest css js icons _site/"
-  publish = "_site"
+  command = "true"
+  publish = "retired-netlify"
 
-# Browsers may keep a copy, but must check with Netlify for a newer one each
-# time. File names don't change between versions, so this covers every file:
-# a new index.html must never run with an old js/app.js.
 [[headers]]
   for = "/*"
   [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
+    Cache-Control = "no-cache"

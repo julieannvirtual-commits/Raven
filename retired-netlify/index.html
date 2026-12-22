@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Raven has moved</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14213d; color: #fbf6e9; font: 16px/1.5 Inter, system-ui, sans-serif; padding: 24px; box-sizing: border-box; }
+    main { max-width: 520px; background: #1d2d52; border-radius: 18px; padding: 32px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+    h1 { font-family: Georgia, serif; margin: 0 0 8px; }
+    a.btn, button { display: inline-block; margin: 16px 8px 0 0; padding: 12px 18px; border-radius: 12px; border: 0; font: 600 15px Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+    a.btn { background: #f6e27f; color: #14213d; }
+    button { background: #7a1f3d; color: #fbf6e9; }
+    .note { margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: #fbf6e9; color: #14213d; }
+    [hidden] { display: none !important; }
+    .muted { color: #b9c2d6; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>🪶 Raven has moved</h1>
+    <p>This address is retired. Your official Raven is now:</p>
+    <p><strong>julieannvirtual-commits.github.io/Raven</strong></p>
+    <div class="note" id="found" hidden>
+      <strong>This browser still has Raven data saved at the old address</strong> (<span id="count"></span>).
+      Download it first, then open the new Raven and use <strong>Settings → Restore backup</strong>, or, if you already have your leads there, keep the file just in case.
+      <br /><button type="button" id="dl">Download my data</button>
+    </div>
+    <a class="btn" id="go" href="https://julieannvirtual-commits.github.io/Raven/">Open the official Raven</a>
+    <p class="muted" id="auto">Taking you there in a few seconds…</p>
+  </main>
+  <script>
+    const raw = localStorage.getItem("raven.v1");
+    let data = null;
+    try { data = raw && JSON.parse(raw); } catch {}
+    const leads = data?.crm?.contacts?.length || 0;
+    const tasks = Object.values(data?.workspaces || {}).reduce((n, w) => n + (w.tasks?.length || 0), 0);
+    if (raw && (leads || tasks || data?.crm?.campaigns?.length)) {
+      // never send someone away from data they might still need
+      document.getElementById("found").hidden = false;
+      document.getElementById("auto").hidden = true;
+      document.getElementById("count").textContent = `${leads} ${leads === 1 ? "lead" : "leads"}, ${tasks} ${tasks === 1 ? "task" : "tasks"}`;
+      document.getElementById("dl").onclick = () => {
+        const { apiKey, ...settings } = data.settings || {};
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, settings }, null, 2)], { type: "application/json" }));
+        a.download = `raven-backup-old-netlify-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+      };
+    } else {
+      setTimeout(() => location.replace("https://julieannvirtual-commits.github.io/Raven/"), 3000);
+    }
+    // the old Raven's offline copy would keep showing the old app: remove it
+    navigator.serviceWorker?.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister()));
+    caches?.keys?.().then((ks) => ks.forEach((k) => caches.delete(k)));
+  </script>
+</body>
+</html>

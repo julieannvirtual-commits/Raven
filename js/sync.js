@@ -137,9 +137,20 @@ export function turnOff() {
   setStatus("off", "Sync is off");
 }
 
+// A short fingerprint of the data, leaving out which workspace is open, so only real changes count
+function fingerprint(d) {
+  const { active, ...rest } = d || {};
+  const str = JSON.stringify(rest);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return `${str.length}:${h >>> 0}`;
+}
+const unchanged = () => !!meta().hash && fingerprint(hooks.getData()) === meta().hash;
+
 // Called by Raven after every save
 export function changed() {
-  if (!isOn()) return;
+  if (!isOn() || !hooks) return;
+  if (unchanged()) return setMeta({ dirty: false });
   seq++;
   setMeta({ dirty: true });
   clearTimeout(pushTimer);
@@ -221,15 +232,16 @@ async function push(f, { force = false } = {}) {
   }
   if (f) await backupRemote(f, force);
   const s = seq;
-  const out = await upload(payloadNow(), f?.id);
-  setMeta({ fileId: out.id, version: out.version, lastSync: Date.now(), ...(seq === s ? { dirty: false } : {}) });
+  const payload = payloadNow();
+  const out = await upload(payload, f?.id);
+  setMeta({ fileId: out.id, version: out.version, lastSync: Date.now(), hash: fingerprint(payload.data), ...(seq === s ? { dirty: false } : {}) });
   if (seq !== s) changed();
 }
 
 function apply(remote, f) {
   hooks.applyRemote(remote.data);
   seq = 0;
-  setMeta({ fileId: f.id, version: f.version, dirty: false, lastSync: Date.now() });
+  setMeta({ fileId: f.id, version: f.version, dirty: false, lastSync: Date.now(), hash: fingerprint(hooks.getData()) });
   const n = hooks.leadCount(remote.data);
   hooks.toast(`Loaded your latest Raven from Google Drive (${n} ${n === 1 ? "lead" : "leads"}, saved ${when(remote.savedAt)} on ${remote.device || "another device"})`);
 }
@@ -268,6 +280,7 @@ export async function syncNow() {
   busy = true;
   setStatus("busy", "Syncing…");
   try {
+    if (meta().dirty && unchanged()) setMeta({ dirty: false });
     const m = meta();
     const f = await findFile();
     if (!f) {
@@ -278,7 +291,7 @@ export async function syncNow() {
       const remote = await download(f.id);
       if (!m.version) {
         if (!hooks.hasContent()) apply(remote, f);
-        else if (same(remote.data, hooks.getData())) setMeta({ fileId: f.id, version: f.version, dirty: false });
+        else if (same(remote.data, hooks.getData())) setMeta({ fileId: f.id, version: f.version, dirty: false, hash: fingerprint(hooks.getData()) });
         else await choose(remote, f);
       } else if (!m.dirty) apply(remote, f);
       else await choose(remote, f);

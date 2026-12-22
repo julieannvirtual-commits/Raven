@@ -2505,9 +2505,13 @@ function renderSync(st = sync.getStatus()) {
   btn.querySelector(".btn-label").textContent = !on ? " Sync devices" : st.kind === "ok" ? " Synced" : st.kind === "busy" ? " Syncing…" : st.kind === "paused" ? " Sync paused" : " Sync problem";
   btn.title = on ? st.text : "Keep Raven the same on every device, through your Google Drive";
   const bar = $("syncBar");
-  bar.hidden = !(on && (st.kind === "paused" || st.kind === "error"));
-  $("syncBarText").textContent = st.kind === "error" ? st.text : "Raven sync is paused. Connect Google Drive to load your latest leads and save today's changes everywhere.";
-  $("syncBarBtn").textContent = st.kind === "error" ? "Try again" : "Connect Google Drive";
+  bar.hidden = on && !(st.kind === "paused" || st.kind === "error");
+  $("syncBarText").textContent = !on
+    ? "Turn on sync so your leads and work are the same on every device, and safe if this browser is cleared."
+    : st.kind === "error"
+      ? st.text
+      : "Raven sync is paused. Connect Google Drive to load your latest leads and save today's changes everywhere.";
+  $("syncBarBtn").textContent = !on ? "Turn on sync" : st.kind === "error" ? "Try again" : "Connect Google Drive";
   if (st.kind === "error" && $("syncDlg").open) {
     $("syncErr").textContent = st.text;
     $("syncErr").hidden = false;
@@ -2558,6 +2562,7 @@ function bindSync() {
   };
   $("syncGo").onclick = syncGo;
   $("syncBarBtn").onclick = async () => {
+    if (!sync.isOn() || !state.settings.googleClientId) return $("syncBtn").click();
     try {
       if (sync.isConnected()) await sync.syncNow();
       else await sync.connect(state.settings.googleClientId);
@@ -2568,11 +2573,22 @@ function bindSync() {
     }
   };
   $("syncOff").onclick = () => {
-    if (!confirm("Turn off sync in this browser? Your data stays here and in Google Drive; this browser just stops syncing.")) return;
+    if (!confirm("Turn off sync in this browser? Your data stays here and in Google Drive, but changes made here will no longer reach your other devices.")) return;
     sync.turnOff();
     fillSyncDlg();
   };
   if (state.settings.googleClientId) gmail.preload();
+  let lastTry = 0;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!sync.isOn() || sync.isConnected() || !state.settings.googleClientId) return;
+      if (e.target.closest("#syncBar, #syncDlg, #syncChoice") || Date.now() - lastTry < 5 * 60_000) return;
+      lastTry = Date.now();
+      sync.connect(state.settings.googleClientId).catch(() => {}); // a click lets Google's window open; it closes by itself
+    },
+    true,
+  );
   sync.init({ getData: syncData, applyRemote: applySynced, merge: mergeCopies, leadCount, hasContent, choose: chooseCopy, toast, onStatus: renderSync });
   renderSync();
 }

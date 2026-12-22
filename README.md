@@ -64,27 +64,25 @@ One-time setup (about 5 minutes, free), signed in to Google as the account you'l
 5. In Raven, go to **Dispute Hub Blue → CRM → Email marketing**, open **Gmail setup**, paste it into **Google client ID** and Save.
 6. In **CRM → Email marketing**, click **Connect Gmail** and allow both permissions (send email, and view email so Raven can find replies).
 
-Keep the same Raven address: always publish to the same Netlify site (see **Publishing Raven** below), not a new one, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
+Keep the same Raven address: always use the official address (see **Publishing Raven** below), and add it to your OAuth client's Authorized JavaScript origins, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
 
 Sending limits: Google Workspace sends about 2,000 emails a day, personal Gmail about 500. Raven sends about 50 a minute, shows its progress, can be stopped, and remembers who already got each campaign, so a big list can go out over several days. For very large lists, an email marketing service is gentler on your sender reputation.
 
 ## Publishing Raven
 
-Once Netlify is linked to this repository, merging a pull request publishes Raven. No zip file, and nothing to drag into Netlify.
+The official Raven is **https://julieannvirtual-commits.github.io/Raven/** (GitHub Pages). It updates by itself a few minutes after each change on GitHub. Settings shows the version (for example *Raven version: Dec 22, 2026 · with sync*).
 
-One-time setup:
+The old Netlify address (stalwart-rugelach-cd0a93.netlify.app) is retired. It shows a *Raven has moved* page from `retired-netlify/`. If that browser still has Raven data saved there, the page offers a download first, which you can load in the official Raven with **Settings → Restore backup**.
 
-1. Merge the pull request that added `netlify.toml` first. It tells Netlify which files to publish.
-2. Open your existing Raven project: https://app.netlify.com/projects/stalwart-rugelach-cd0a93. Don't use "Add new project", because a new project gets a new address.
-3. Go to **Project configuration → Developer settings → Continuous deployment → Repository** and click **Link repository**.
-4. Choose **GitHub** and sign in if asked. If GitHub asks which repositories Netlify may use, choose **Only select repositories** and pick **Raven**.
-5. Pick the **Raven** repository. For the branch to publish, pick `claude/festive-gates-uwntp8` (that is the main branch here, despite its name).
-6. Leave the build command and publish directory as they are, because `netlify.toml` sets them. Save or deploy.
-7. On the **Deploys** page, wait for **Published**. Then open Raven at its usual address and check that your data is there and **Connect Gmail** works.
+## Sync across devices (Google Drive)
 
-If something looks wrong after an update: on **Deploys**, open the previous deploy and click **Publish deploy** to go back to it.
+Click **☁ Sync devices** in the sidebar → **Turn on sync** and sign in with Google. Raven keeps one private copy of its data in a hidden app folder in your own Google Drive, so the MacBook, iMac, phone and any browser show the same leads, pipeline, campaigns, tasks and notes. Not synced: the Anthropic key and the files in each workspace's Files tab.
 
-Your data stays in your browser because the address doesn't change. Don't rename the Netlify project. Only the app's own files are published: a new top-level file or folder that Raven needs must be added to the list in `netlify.toml`.
+- Every browser at the official address asks to turn sync on until it is.
+- Google's sign-in lasts about an hour. The next click after that reconnects by itself (a Google window may flash open and close).
+- An empty browser never replaces data that has leads. If two devices both changed while offline, Raven asks: **Combine both** (recommended), Google Drive's copy, or this browser's. Whatever isn't kept is saved as a backup, in the browser and on Drive (the last 10).
+
+One-time Google setup, in the same Google Cloud project as Gmail: **APIs & Services → Library → Google Drive API → Enable**, and in **Credentials → your OAuth client → Authorized JavaScript origins** add `https://julieannvirtual-commits.github.io`.
 
 ## Getting started
 
