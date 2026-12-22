@@ -198,6 +198,21 @@ function load() {
       if (!links.some((l) => l.url?.startsWith(BOOKING_URL))) links.unshift({ ...wsById.dhb.links[0] });
       s.migrations.push("book-call-1");
     }
+    // one-time: Julie's to-dos for turning on sync and retiring Netlify (fixed ids, so synced copies don't double them)
+    if (!s.migrations.includes("sync-todo-1")) {
+      const todo = [
+        ["sync-todo-api", "Google Cloud: enable Google Drive API (APIs & Services → Library)"],
+        ["sync-todo-origin", "Google Cloud: add https://julieannvirtual-commits.github.io to Authorized JavaScript origins"],
+        ["sync-todo-on", "Raven on MacBook: ☁ Sync devices → paste Google client ID → Turn on sync"],
+        ["sync-todo-devices", "Turn on sync on the iMac and phone (same Google account)"],
+        ["sync-todo-netlify", "Retire Netlify: drag the Raven-retired-netlify folder into Netlify → Deploys"],
+      ];
+      for (const id of ["dhb", "personal"]) {
+        const tasks = (s.workspaces[id].tasks ||= []);
+        for (const [tid, text] of todo.slice().reverse()) if (!tasks.some((t) => t.id === tid)) tasks.unshift({ id: tid, text, done: false });
+      }
+      s.migrations.push("sync-todo-1");
+    }
     if (!s.migrations.includes("crm-activity-1")) {
       for (const c of s.crm?.contacts || []) {
         if (c.notes && c.notes.trim()) (c.activity ||= []).push({ id: Math.random().toString(36).slice(2, 10), t: c.created || Date.now(), k: "note", x: c.notes.trim() });
