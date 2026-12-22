@@ -38,6 +38,7 @@
       </div>
 
       <div class="side-bottom">
+        <button class="btn ghost full" id="syncBtn" type="button"><span aria-hidden="true">☁</span><span class="btn-label"> Sync devices</span></button>
         <button class="btn ghost full" id="themeBtn" title="Switch day / night">🌙 Night mode</button>
         <button class="btn ghost full" id="settingsBtn" aria-label="Settings"><span aria-hidden="true">⚙</span><span class="btn-label"> Settings</span></button>
       </div>
@@ -45,6 +46,10 @@
 
     <!-- Main -->
     <main class="main">
+      <div class="sync-bar" id="syncBar" role="status" hidden>
+        <span id="syncBarText"></span>
+        <button class="btn accent" type="button" id="syncBarBtn">Connect Google Drive</button>
+      </div>
       <header class="banner" id="banner">
         <div>
           <div class="banner-kicker" id="wsKicker"></div>
@@ -430,6 +435,38 @@
     </main>
   </div>
 
+  <!-- Google Drive sync -->
+  <dialog id="syncDlg">
+    <form method="dialog" class="dialog-body">
+      <h2>Sync with Google Drive</h2>
+      <p>Keeps Raven the same on your MacBook, iMac, phone and any browser: leads, pipeline, campaigns, tasks and notes. Raven saves one private copy in a hidden Raven folder in your own Google Drive. It doesn't show in Drive and can't be opened by other apps.</p>
+      <p class="sync-state" id="syncState"></p>
+      <p class="muted small" id="syncAccount"></p>
+      <label id="syncIdRow">Google client ID <small class="muted">(the same one as Gmail setup)</small>
+        <input type="text" id="syncId" placeholder="….apps.googleusercontent.com" autocomplete="off" />
+      </label>
+      <p class="act-err" id="syncErr" role="alert" hidden></p>
+      <p class="muted small">Not synced: your Anthropic key and the files in each workspace's Files tab. If two devices both changed before syncing, Raven asks which copy to keep and saves the other as a backup.</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" id="syncOff" hidden>Turn off sync</button>
+        <button class="btn ghost" value="cancel">Close</button>
+        <button class="btn accent" type="button" id="syncGo">Turn on sync</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="syncChoice">
+    <div class="dialog-body">
+      <h2>Which copy should Raven keep?</h2>
+      <p>This browser and Google Drive have different data. Choose what to keep. Whatever you don't keep is saved as a backup.</p>
+      <div class="sync-choices">
+        <button class="sync-choice" type="button" id="syncChoiceBoth"></button>
+        <button class="sync-choice" type="button" id="syncChoiceDrive"></button>
+        <button class="sync-choice" type="button" id="syncChoiceHere"></button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Settings dialog -->
   <dialog id="settings">
     <form method="dialog" class="dialog-body">
@@ -457,7 +494,7 @@
         <button class="btn ghost" type="button" id="exportJson">Back up data</button>
         <label class="btn ghost file-btn">Restore backup<input type="file" id="importJson" accept="application/json" hidden /></label>
       </div>
-      <p class="muted small"><strong>Raven version: Dec 22, 2026</strong>. If Settings doesn't show this line, an older Raven is published: publish the newest one.</p>
+      <p class="muted small"><strong>Raven version: Dec 22, 2026 · with sync</strong>. If Settings doesn't show this line, an older Raven is published: publish the newest one.</p>
       <p class="muted small">Backups don't include your files. To keep copies of those, use <strong>Download all</strong> in each workspace's Files tab.</p>
       <div class="dialog-actions">
         <button class="btn ghost" value="cancel">Cancel</button>

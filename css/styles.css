@@ -645,3 +645,13 @@ dialog.lead-dlg[open] { display: flex; flex-direction: column; }
 #actForm input[hidden], #actForm button[hidden] { display: none; }
 .act-body a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-block; margin-top: 4px; }
 .act-body a:hover { text-decoration: underline; }
+
+/* Google Drive sync */
+.sync-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--butter, #f6e7a6); color: var(--night, #14213d); border: 1px solid #d9c26a; font-size: 14px; }
+.sync-bar[hidden] { display: none; }
+.sync-warn { border-color: #e8cf73 !important; background: #fff4cc !important; color: #3d2a00 !important; }
+.sync-state { font-weight: 600; }
+.sync-choices { display: grid; gap: 10px; margin-top: 12px; }
+.sync-choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line, #d8d8d8); background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.sync-choice:hover, .sync-choice:focus-visible { border-color: var(--accent, #14213d); outline: 2px solid var(--accent, #14213d); outline-offset: 1px; }
+.sync-choice span { font-size: 13px; opacity: 0.8; }

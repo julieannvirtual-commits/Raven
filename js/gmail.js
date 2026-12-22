@@ -34,6 +34,8 @@ export function explain(err) {
   return err?.message || String(err || "Gmail didn't work.");
 }
 
+export { loadScript as loadGoogle };
+
 function loadScript() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((ok, fail) => {

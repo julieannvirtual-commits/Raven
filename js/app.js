@@ -3,6 +3,7 @@ import { initFiles, refresh as refreshFiles } from "./files.js";
 import { createEditor, textToHtml, htmlToText, emailHtml, escapeHtml, draftToHtml, fileToImage } from "./editor.js";
 import { initWhatsApp, render as renderWhatsApp, latestForAssistant } from "./whatsapp.js";
 import * as gmail from "./gmail.js";
+import * as sync from "./sync.js";
 
 const STORE_KEY = "raven.v1";
 const MODEL = "claude-opus-5-5";
@@ -218,11 +219,13 @@ function load() {
 
 let state = load();
 let warnedFull = false;
+let syncQuiet = false; // true while Raven saves a copy it just loaded from Google Drive
 const save = () => {
   if (loadFailed) return false; // keep the unreadable data untouched until it is recovered
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     warnedFull = false;
+    if (!syncQuiet) sync.changed();
     return true;
   } catch (e) {
     // the browser's storage is full (pictures take the most room)
@@ -2421,8 +2424,162 @@ initWhatsApp({
   askClaude,
   errorMessage,
 });
+// ---------- Google Drive sync ----------
+const leadCount = (d) => d?.crm?.contacts?.length || 0;
+const hasContent = (d = state) =>
+  leadCount(d) > 0 ||
+  (d?.crm?.campaigns?.length || 0) > 0 ||
+  (d?.time?.sessions?.length || 0) > 0 ||
+  Object.values(d?.workspaces || {}).some((w) => w.tasks?.length || w.chat?.length || (w.notes || "").trim());
+function syncData() {
+  const { apiKey, ...settings } = state.settings; // the Anthropic key never leaves this browser
+  return JSON.parse(JSON.stringify({ ...state, settings }));
+}
+function applySynced(data) {
+  // keep this browser's copy first, so nothing is lost if the other copy was the wrong one
+  const raw = localStorage.getItem(STORE_KEY);
+  if (raw) {
+    try {
+      const old = Object.keys(localStorage).filter((k) => k.startsWith(`${STORE_KEY}.before-sync-`)).sort();
+      for (const k of old.slice(0, Math.max(0, old.length - 2))) localStorage.removeItem(k);
+      localStorage.setItem(`${STORE_KEY}.before-sync-${Date.now()}`, raw);
+    } catch {}
+  }
+  const key = state.settings.apiKey;
+  const clientId = state.settings.googleClientId;
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  loadFailed = false;
+  state = load();
+  state.settings.apiKey = key;
+  if (!state.settings.googleClientId) state.settings.googleClientId = clientId;
+  syncQuiet = true;
+  save();
+  syncQuiet = false;
+  renderAll();
+}
+// Both copies changed: keep everything from this browser, and add what only Google Drive's copy has
+function mergeCopies(drive) {
+  const here = syncData();
+  const byId = (a = [], b = []) => {
+    const seen = new Set(a.map((x) => x?.id).filter(Boolean));
+    return [...a, ...b.filter((x) => x?.id && !seen.has(x.id))];
+  };
+  const out = JSON.parse(JSON.stringify(here));
+  out.crm = { ...drive.crm, ...here.crm };
+  out.crm.contacts = byId(here.crm?.contacts, drive.crm?.contacts);
+  out.crm.campaigns = byId(here.crm?.campaigns, drive.crm?.campaigns);
+  for (const [id, w] of Object.entries(drive.workspaces || {})) {
+    const h = (out.workspaces[id] ||= w);
+    if (h === w) continue;
+    h.tasks = byId(h.tasks, w.tasks);
+    h.links = [...(h.links || []), ...(w.links || []).filter((l) => !(h.links || []).some((x) => x.url === l.url))];
+    if (!(h.notes || "").trim()) h.notes = w.notes || "";
+    else if ((w.notes || "").trim() && !h.notes.includes(w.notes.trim())) h.notes += `\n\n${w.notes}`;
+  }
+  if (out.time && drive.time) out.time.sessions = byId(out.time.sessions, drive.time.sessions);
+  out.habits = { ...(drive.habits || {}), ...(here.habits || {}) };
+  return out;
+}
+function chooseCopy(info) {
+  const dlg = $("syncChoice");
+  const leads = (n) => `${n} ${n === 1 ? "lead" : "leads"}`;
+  $("syncChoiceBoth").innerHTML = `<strong>Combine both (recommended)</strong><span>Keeps every lead, task and campaign from both copies. If one copy deleted something, it comes back.</span>`;
+  $("syncChoiceDrive").innerHTML = `<strong>Google Drive's copy</strong><span>${leads(info.driveLeads)} · saved ${escapeHtml(info.driveWhen)} on ${escapeHtml(info.driveDevice)}</span>`;
+  $("syncChoiceHere").innerHTML = `<strong>This browser's copy</strong><span>${leads(info.hereLeads)} · on ${escapeHtml(navigator.userAgent.includes("Mac") ? "this Mac" : "this device")}</span>`;
+  return new Promise((ok) => {
+    const done = (v) => {
+      dlg.close();
+      ok(v);
+    };
+    $("syncChoiceBoth").onclick = () => done("both");
+    $("syncChoiceDrive").onclick = () => done("drive");
+    $("syncChoiceHere").onclick = () => done("here");
+    dlg.oncancel = (e) => e.preventDefault(); // a choice is needed: closing would leave the copies apart
+    dlg.showModal();
+  });
+}
+function renderSync(st = sync.getStatus()) {
+  const on = sync.isOn();
+  const btn = $("syncBtn");
+  btn.classList.toggle("sync-warn", on && (st.kind === "paused" || st.kind === "error"));
+  btn.querySelector(".btn-label").textContent = !on ? " Sync devices" : st.kind === "ok" ? " Synced" : st.kind === "busy" ? " Syncing…" : st.kind === "paused" ? " Sync paused" : " Sync problem";
+  btn.title = on ? st.text : "Keep Raven the same on every device, through your Google Drive";
+  const bar = $("syncBar");
+  bar.hidden = !(on && (st.kind === "paused" || st.kind === "error"));
+  $("syncBarText").textContent = st.kind === "error" ? st.text : "Raven sync is paused. Connect Google Drive to load your latest leads and save today's changes everywhere.";
+  $("syncBarBtn").textContent = st.kind === "error" ? "Try again" : "Connect Google Drive";
+  if (st.kind === "error" && $("syncDlg").open) {
+    $("syncErr").textContent = st.text;
+    $("syncErr").hidden = false;
+  }
+  if ($("syncDlg").open) fillSyncDlg();
+}
+function fillSyncDlg() {
+  const on = sync.isOn();
+  const st = sync.getStatus();
+  const m = sync.meta();
+  $("syncState").textContent = !on
+    ? "Sync is off. Your data is only in this browser."
+    : st.kind === "ok"
+      ? `On · ${st.text}`
+      : st.kind === "error"
+        ? "On, but the last sync didn't work (see below)."
+        : st.text;
+  $("syncGo").textContent = !on ? "Turn on sync" : sync.isConnected() ? "Sync now" : "Reconnect Google Drive";
+  $("syncOff").hidden = !on;
+  $("syncId").value = state.settings.googleClientId || "";
+  $("syncIdRow").hidden = on && !!state.settings.googleClientId;
+  $("syncAccount").textContent = m.account ? `Google account: ${m.account}. Use this same account on every device.` : "Use the same Google account on every device.";
+}
+async function syncGo() {
+  const err = $("syncErr");
+  err.hidden = true;
+  const id = $("syncId").value.trim();
+  if (id && id !== state.settings.googleClientId) {
+    state.settings.googleClientId = id;
+    save();
+  }
+  try {
+    if (sync.isOn() && sync.isConnected()) await sync.syncNow();
+    else await sync.connect(state.settings.googleClientId);
+    const st = sync.getStatus();
+    if (st.kind === "error") throw new Error(st.text);
+    fillSyncDlg();
+  } catch (e) {
+    err.textContent = sync.explain(e);
+    err.hidden = false;
+  }
+}
+function bindSync() {
+  $("syncBtn").onclick = () => {
+    $("syncErr").hidden = true;
+    fillSyncDlg();
+    $("syncDlg").showModal();
+  };
+  $("syncGo").onclick = syncGo;
+  $("syncBarBtn").onclick = async () => {
+    try {
+      if (sync.isConnected()) await sync.syncNow();
+      else await sync.connect(state.settings.googleClientId);
+    } catch (e) {
+      $("syncBtn").click();
+      $("syncErr").textContent = sync.explain(e);
+      $("syncErr").hidden = false;
+    }
+  };
+  $("syncOff").onclick = () => {
+    if (!confirm("Turn off sync in this browser? Your data stays here and in Google Drive; this browser just stops syncing.")) return;
+    sync.turnOff();
+    fillSyncDlg();
+  };
+  if (state.settings.googleClientId) gmail.preload();
+  sync.init({ getData: syncData, applyRemote: applySynced, merge: mergeCopies, leadCount, hasContent, choose: chooseCopy, toast, onStatus: renderSync });
+  renderSync();
+}
+
 bind();
 renderAll();
+bindSync();
 setInterval(tick, 1000);
 
 // ---- task reminders: 10 minutes before a task's time (while Raven is open in a tab or installed app) ----
