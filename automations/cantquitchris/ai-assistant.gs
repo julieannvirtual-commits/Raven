@@ -23,7 +23,7 @@
 const OWNER_NAME = 'Julie Ann';
 const OWNER_TITLE = 'Executive Administrator to Chris Townsend';
 const ASSISTANT_NAME = 'Raven';
-const ASSISTANT_SIGNATURE = `Raven\nAI assistant to ${OWNER_NAME}, ${OWNER_TITLE}\nCantquitChris | A Vision of Home`;
+const ASSISTANT_SIGNATURE = `Raven\nAI assistant to ${OWNER_NAME}\nCantquitChris | A Vision of Home`;
 const FROM_NAME = 'Raven at CantquitChris';
 
 // Only emails whose subject starts with this get an AI reply (Re:/Fwd: are ignored when checking).

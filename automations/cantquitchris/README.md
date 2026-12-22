@@ -27,7 +27,7 @@ The auto-reply sits in the same thread, so when the person writes back you just 
 
 # AI assistant (CQC only), like "Dot"
 
-`ai-assistant.gs` answers emails to **admin@cantquitchris.com** whose subject starts with **CQC Support** (for example *CQC Support - can't log in*). It reads the whole thread, has Claude write the reply, and answers in the same thread as **Raven, AI assistant to Julie Ann, Executive Administrator to Chris Townsend** (change `OWNER_NAME` and `OWNER_TITLE` at the top any time). When the person writes back, it keeps going in that thread. It checks every 5 minutes, day and night.
+`ai-assistant.gs` answers emails to **admin@cantquitchris.com** whose subject starts with **CQC Support** (for example *CQC Support - can't log in*). It reads the whole thread, has Claude write the reply, and answers in the same thread as **Raven, AI assistant to Julie Ann** (change `OWNER_NAME` at the top any time). When the person writes back, it keeps going in that thread. It checks every 5 minutes, day and night.
 
 - It answers only from the **KNOWLEDGE** list at the top of the script (already filled in from avisionofhome.com: what A Vision of Home is, getting started, sign-in and password help, and bug reports from testers) and the email itself. Edit it as things change.
 - Money, refunds, cancellations, complaints, legal or medical questions, requests to meet Chris, or anything it doesn't know: it sends a short holding reply and adds the label **CQC needs Julie**. Reply to those yourself from the Gmail app.
