@@ -2341,6 +2341,7 @@ function bind() {
       if (!data.workspaces || !data.time) throw new Error("bad file");
       const key = state.settings.apiKey;
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
+      loadFailed = false; // a restored backup replaces data that couldn't be read
       state = load();
       state.settings.apiKey = key;
       save();
