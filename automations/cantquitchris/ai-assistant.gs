@@ -41,14 +41,31 @@ const LABEL = 'CQC assistant';
 const ESCALATE_LABEL = 'CQC needs Julie';
 
 // What the assistant knows. It answers only from this and the email thread, and passes anything else to Julie.
-// Replace the [brackets] with real details. Don't leave anything here you wouldn't want a client to read.
+// Taken from avisionofhome.com. Edit it as things change. Don't put anything here you wouldn't want a client to read.
 const KNOWLEDGE = `
-- CantquitChris is Chris Townsend's business. A Vision of Home (avisionofhome.com) is Chris's platform.
+- CantquitChris (CQC) is Chris Townsend's business. Its offer is A Vision of Home (avisionofhome.com).
 - Julie Ann is Chris's assistant and manages this inbox (admin@cantquitchris.com).
-- What CQC offers: [add the programs or services, in a few lines]
-- How to get started: [add the steps or the link]
-- Log in / access help: [add what people should try first, e.g. the login page link and password reset steps]
-- Usual reply time from a person: [e.g. within one business day]
+
+A Vision of Home
+- Its promise: "Understand your home, plan for what comes next, and build greater value, joy and pride in where you live." Motto: "Every home beautiful. Every homeowner financially strong."
+- It is a home and roofing platform for homeowners, built with The Future of Roofing LLC. Local roofing companies on the platform serve homeowners, for example JL Contractors in Dallas-Fort Worth, Texas.
+- Homeowners get one place for their home: their insurance documents and coverage, planning and budgeting (including reviewing and signing their contract and lifetime cost), their home's systems, their team (rep, project manager, partners), and messages about their job.
+
+Getting started (homeowners)
+- Go to avisionofhome.com/get-started, or use the invite link a rep or Ambassador sent.
+- New homeowners start by scanning their insurance estimate or policy. Then a short setup: Home Record, consent, their priorities, and booking the first call or inspection. After that they land in their Command Center.
+
+Signing in and account help
+- Sign in at avisionofhome.com/auth. Homeowners, reps and team members all use the same sign-in.
+- Forgot password: use "Forgot password" on the sign-in page. A reset link is emailed; if it doesn't arrive in a few minutes, check spam.
+- "This home is already linked to another login": sign in with that account, or ask the team for a new invite (pass to Julie).
+- On a phone: open the site in Safari or Chrome, Share → Add to Home Screen, then use that icon.
+
+Testing and bug reports (team members testing A Vision of Home)
+- Ask for: the step they were on, the role they were signed in as (homeowner, rep, etc.), what they expected, what happened instead, and a screenshot with private customer details hidden.
+- Thank them, say Julie will pass it to Chris, and escalate. Never say a bug is fixed or a feature works unless the thread shows it was checked.
+
+Do not answer on your own (escalate): prices, discounts, financing or insurance amounts, warranty terms, contracts, appointment changes, and anything not written here. Don't promise reply times; say Julie or the team will follow up personally.
 `;
 
 // ---------- No need to edit below ----------
