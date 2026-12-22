@@ -149,9 +149,11 @@ function replaceBookingLinks(root) {
   return n;
 }
 
+let loadFailed = false;
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    raw = localStorage.getItem(STORE_KEY);
     if (!raw) return defaultState();
     const s = JSON.parse(raw);
     const base = defaultState();
@@ -195,7 +197,13 @@ function load() {
       s.migrations.push("crm-activity-1");
     }
     return { ...base, ...s, settings: { ...base.settings, ...s.settings }, crm: { ...base.crm, ...s.crm }, whatsapp: { ...base.whatsapp, ...s.whatsapp } };
-  } catch {
+  } catch (e) {
+    // Never save over data we couldn't read: keep a copy first, so leads and everything else can be recovered.
+    if (raw) {
+      try { localStorage.setItem(`${STORE_KEY}.backup-${Date.now()}`, raw); } catch {}
+      loadFailed = true;
+      console.error("Raven could not read its saved data; a backup was kept", e);
+    }
     return defaultState();
   }
 }
@@ -203,6 +211,7 @@ function load() {
 let state = load();
 let warnedFull = false;
 const save = () => {
+  if (loadFailed) return false; // keep the unreadable data untouched until it is recovered
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     warnedFull = false;
@@ -215,6 +224,7 @@ const save = () => {
   }
 };
 setTimeout(() => {
+  if (loadFailed) toast("Raven couldn't open your saved data, so it kept it safe and isn't saving changes. Send Claude a screenshot of this before doing anything else.");
   if (!bookingMoved) return;
   save();
   toast(`Updated ${bookingMoved} booking ${bookingMoved === 1 ? "link" : "links"} to ${BOOKING_URL.replace("https://", "")}`);
