@@ -2,7 +2,7 @@
 
 When someone emails **admin@cantquitchris.com**, they get one friendly reply in the same thread, sent from that address. It runs in Google every 5 minutes, even when your computer is off. It only touches the CantquitChris mailbox: Dispute Hub Blue, Pennstate and Personal are not affected.
 
-It skips newsletters, mailing lists, no-reply and notification senders, calendar invites, your own @cantquitchris.com team, threads you already answered, and anyone it replied to in the last 7 days. Answered threads get the Gmail label **CQC auto-replied** and stay unread.
+It skips newsletters, mailing lists, no-reply and notification senders, calendar invites, your own @cantquitchris.com team, anything sent to **chris@cantquitchris.com** (skipped for now; remove it from `SKIP_TO` near the top to include it), threads you already answered, and anyone it replied to in the last 7 days. Answered threads get the Gmail label **CQC auto-replied** and stay unread.
 
 ## Install (about 5 minutes, once)
 

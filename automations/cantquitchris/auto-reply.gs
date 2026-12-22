@@ -8,6 +8,7 @@
  *   - newsletters, mailing lists and automatic emails (no-reply, notifications, bounces, calendar invites)
  *   - anyone at @cantquitchris.com (your own team)
  *   - the same person again within ONCE_PER_DAYS days
+ *   - emails sent to an address in SKIP_TO (for now chris@cantquitchris.com)
  *   - emails that arrived before you ran setup()
  *
  * Every thread it answers gets the Gmail label "CQC auto-replied", and it stays unread so you still see it.
@@ -33,6 +34,10 @@ const ONCE_PER_DAYS = 7; // reply to the same person at most once in this many d
 const OWN_DOMAIN = 'cantquitchris.com'; // team emails are never auto-replied
 const LABEL = 'CQC auto-replied';
 
+// Emails sent to these addresses never get the auto-reply (for now: Chris's own address).
+// To include one again, delete it from the list and Save.
+const SKIP_TO = ['chris@cantquitchris.com'];
+
 // ---------- No need to edit below ----------
 
 const SKIP_FROM = /(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|bounce|newsletter|calendar-notification|invitations?@)/i;
@@ -57,6 +62,8 @@ function autoReply() {
     if (!from || from === me || from.endsWith('@' + OWN_DOMAIN)) continue;
     if (SKIP_FROM.test(from) || isBulk(m)) { thread.addLabel(label); continue; }
     if (msgs.some((x) => x.getFrom().toLowerCase().includes(me))) continue; // you already answered in this thread
+    const to = (m.getTo() + ',' + m.getCc()).toLowerCase();
+    if (SKIP_TO.some((a) => to.includes(a.toLowerCase()))) { thread.addLabel(label); continue; } // sent to a skipped address
     if (replied[from] && now - replied[from] < gap) { thread.addLabel(label); continue; }
 
     const name = (fromRaw.match(/^\s*"?([^"<@]+?)"?\s*</) || [])[1] || '';
