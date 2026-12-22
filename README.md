@@ -7,7 +7,7 @@ An all-in-one portal for work and personal life. Switch between workspaces, cloc
 | Workspace | Colors | What's in it |
 |---|---|---|
 | **Personal** | White & gray | Daily rhythm: Bible & devotion, exercise & steps, sleep, read 1 chapter (with a 7-day view) |
-| **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
+| **Dispute Hub Blue** | Blue | Credit repair: a CRM (leads, pipeline, sales, email marketing), the team@ and disputehubblue@ inboxes, a **Book a call** link to the team Calendly, and links to the bureaus' dispute pages, AnnualCreditReport, CFPB |
 | **Pennstate LLC** | Burgundy & black | Credit repair business, kept separate from Dispute Hub Blue. Links to the **Team Reports** dashboard, DisputeFox, Dispute Engine, the RG Pennstar Mastersheets, GHL (Data Command Center and Customer Support opportunities) and the team's Slack channels |
 | **CantquitChris** (with Chris Townsend) | Black & gold | The admin@cantquitchris.com inbox, a link to Chris's system (avisionofhome.com dashboard), and a **WhatsApp** tab with a daily 12 PM update |
 
@@ -64,9 +64,27 @@ One-time setup (about 5 minutes, free), signed in to Google as the account you'l
 5. In Raven, go to **Dispute Hub Blue → CRM → Email marketing**, open **Gmail setup**, paste it into **Google client ID** and Save.
 6. In **CRM → Email marketing**, click **Connect Gmail** and allow both permissions (send email, and view email so Raven can find replies).
 
-Keep the same Raven address: update your site by dropping the new folder on the same Netlify site's **Deploys** page, not as a new site, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
+Keep the same Raven address: always publish to the same Netlify site (see **Publishing Raven** below), not a new one, or Google won't recognise it. Google's sign-in lasts about an hour; after that, click **Connect Gmail** again (it's one click).
 
 Sending limits: Google Workspace sends about 2,000 emails a day, personal Gmail about 500. Raven sends about 50 a minute, shows its progress, can be stopped, and remembers who already got each campaign, so a big list can go out over several days. For very large lists, an email marketing service is gentler on your sender reputation.
+
+## Publishing Raven
+
+Once Netlify is linked to this repository, merging a pull request publishes Raven. No zip file, and nothing to drag into Netlify.
+
+One-time setup:
+
+1. Merge the pull request that added `netlify.toml` first. It tells Netlify which files to publish.
+2. Open your existing Raven project: https://app.netlify.com/projects/stalwart-rugelach-cd0a93. Don't use "Add new project", because a new project gets a new address.
+3. Go to **Project configuration → Developer settings → Continuous deployment → Repository** and click **Link repository**.
+4. Choose **GitHub** and sign in if asked. If GitHub asks which repositories Netlify may use, choose **Only select repositories** and pick **Raven**.
+5. Pick the **Raven** repository. For the branch to publish, pick `claude/festive-gates-uwntp8` (that is the main branch here, despite its name).
+6. Leave the build command and publish directory as they are, because `netlify.toml` sets them. Save or deploy.
+7. On the **Deploys** page, wait for **Published**. Then open Raven at its usual address and check that your data is there and **Connect Gmail** works.
+
+If something looks wrong after an update: on **Deploys**, open the previous deploy and click **Publish deploy** to go back to it.
+
+Your data stays in your browser because the address doesn't change. Don't rename the Netlify project. Only the app's own files are published: a new top-level file or folder that Raven needs must be added to the list in `netlify.toml`.
 
 ## Getting started
 

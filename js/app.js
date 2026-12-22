@@ -6,6 +6,7 @@ import * as gmail from "./gmail.js";
 
 const STORE_KEY = "raven.v1";
 const MODEL = "claude-opus-5-5";
+const BOOKING_URL = "https://calendly.com/team-frontervirtual/30min";
 
 const WORKSPACES = [
   {
@@ -46,6 +47,7 @@ const WORKSPACES = [
       "Explain the 30-day bureau investigation timeline",
     ],
     links: [
+      { icon: "📞", label: "Book a call", url: BOOKING_URL },
       { icon: "🔎", label: "Annual Credit Report", url: "https://www.annualcreditreport.com/" },
       { icon: "🟦", label: "Experian disputes", url: "https://www.experian.com/disputes/main.html" },
       { icon: "🟥", label: "Equifax disputes", url: "https://www.equifax.com/personal/credit-report-services/credit-dispute/" },
@@ -121,10 +123,10 @@ function defaultState() {
     habits: {},
     crm: { contacts: [], campaigns: [] },
     whatsapp: { chats: {}, summaries: {} },
+    migrations: ["book-call-1"], // new saves already have the tile, so removing it sticks
   };
 }
 
-const BOOKING_URL = "https://calendly.com/team-frontervirtual/30min";
 const BOOKING_RE =
   /https?:\/\/(?:www\.)?(?:calendly\.com|cal\.com|tidycal\.com|savvycal\.com|zcal\.co|youcanbook\.me|[\w-]+\.youcanbook\.me|(?:app|[\w-]+)\.acuityscheduling\.com|meetings\.hubspot\.com|go\.oncehub\.com|calendar\.app\.google|calendar\.google\.com\/calendar\/(?:appointments|u\/\d+\/appointments))[^\s"'<>)\]]*|https?:\/\/[^\s"'<>)\]]*\/widget\/bookings?\/[^\s"'<>)\]]*/gi;
 let bookingMoved = 0;
@@ -188,6 +190,12 @@ function load() {
     if (!s.migrations.includes("booking-link-1")) {
       bookingMoved = replaceBookingLinks(s);
       s.migrations.push("booking-link-1");
+    }
+    // one-time: add the "Book a call" tile to Dispute Hub Blue, unless a link to the team's Calendly is already there
+    if (!s.migrations.includes("book-call-1")) {
+      const links = (s.workspaces.dhb.links ||= []);
+      if (!links.some((l) => l.url?.startsWith(BOOKING_URL))) links.unshift({ ...wsById.dhb.links[0] });
+      s.migrations.push("book-call-1");
     }
     if (!s.migrations.includes("crm-activity-1")) {
       for (const c of s.crm?.contacts || []) {
