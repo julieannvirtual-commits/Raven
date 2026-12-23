@@ -62,8 +62,8 @@ export function explain(err) {
     return "Google blocked the sign-in. In Google Cloud Console, open Google Auth Platform → Audience, add the Google account you're signing in with under Test users, Save, then try again.";
   if (/origin_mismatch|redirect_uri_mismatch|not a valid origin/i.test(m))
     return `Google doesn't recognise this site. In Google Cloud Console → Credentials, open your OAuth client and add ${location.origin} to Authorized JavaScript origins, Save, wait a few minutes, then try again.`;
-  if (/invalid_client|deleted_client|unauthorized_client/i.test(m))
-    return "Google doesn't recognise the Google client ID. Copy the Client ID again from Google Cloud Console → Credentials and paste it here.";
+  if (/invalid_client|deleted_client|unauthorized_client|missing a project id/i.test(m))
+    return "Google doesn't recognise that client ID. In Google Cloud Console, open APIs & Services → Credentials, find your OAuth 2.0 Client ID (type Web application), click the copy icon next to its Client ID, and paste it here. It ends in .apps.googleusercontent.com. Don't use the Client secret or the project ID.";
   if (/popup_failed_to_open|popup.*block/i.test(m))
     return "Your browser blocked the Google sign-in window. Allow pop-ups for this site (the icon at the right of the address bar), then try again.";
   if (/insufficient|scope/i.test(m)) return "Google Drive didn't get permission. Try again and tick the box that lets Raven see its own data in your Google Drive.";

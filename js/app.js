@@ -2336,7 +2336,10 @@ function bind() {
   fillGmailSetup();
   $("gSave").onclick = () => {
     const oldFooter = defaultFooter();
-    const id = $("gGoogleId").value.trim();
+    const typed = $("gGoogleId").value.trim();
+    const id = cleanClientId(typed);
+    if (typed && !id) return toast(CLIENT_ID_HELP);
+    $("gGoogleId").value = id;
     if (id !== (state.settings.googleClientId || "") && gmail.isConnected()) gmail.disconnect();
     state.settings.googleClientId = id;
     if (id) gmail.preload();
@@ -2439,6 +2442,13 @@ initWhatsApp({
   askClaude,
   errorMessage,
 });
+// A Google client ID looks like 123456789012-abc123def456.apps.googleusercontent.com.
+// Pull it out of whatever was pasted (spaces, quotes, "Client ID:" labels, a whole line from Google's page).
+const CLIENT_ID_RE = /\d{6,}-[a-z0-9]+\.apps\.googleusercontent\.com/i;
+const CLIENT_ID_HELP =
+  "That isn't a Google client ID. It looks like 123456789012-abc123….apps.googleusercontent.com. In Google Cloud Console, open APIs & Services → Credentials, find your OAuth 2.0 Client ID (type Web application) and click the copy icon next to its Client ID. Don't use the Client secret or the project ID.";
+const cleanClientId = (v) => (String(v || "").match(CLIENT_ID_RE) || [""])[0];
+
 // ---------- Google Drive sync ----------
 const leadCount = (d) => d?.crm?.contacts?.length || 0;
 const hasContent = (d = state) =>
@@ -2547,13 +2557,25 @@ function fillSyncDlg() {
   $("syncGo").textContent = !on ? "Turn on sync" : sync.isConnected() ? "Sync now" : "Reconnect Google Drive";
   $("syncOff").hidden = !on;
   $("syncId").value = state.settings.googleClientId || "";
-  $("syncIdRow").hidden = on && !!state.settings.googleClientId;
+  $("syncIdRow").hidden = on && !!cleanClientId(state.settings.googleClientId) && st.kind !== "error";
   $("syncAccount").textContent = m.account ? `Google account: ${m.account}. Use this same account on every device.` : "Use the same Google account on every device.";
 }
 async function syncGo() {
   const err = $("syncErr");
   err.hidden = true;
-  const id = $("syncId").value.trim();
+  const typed = $("syncId").value.trim();
+  const id = cleanClientId(typed);
+  if (typed && !id) {
+    err.textContent = CLIENT_ID_HELP;
+    err.hidden = false;
+    return;
+  }
+  if (!id && !cleanClientId(state.settings.googleClientId)) {
+    err.textContent = "Paste your Google client ID first. " + CLIENT_ID_HELP.replace("That isn't a Google client ID. ", "");
+    err.hidden = false;
+    return;
+  }
+  if (id) $("syncId").value = id;
   if (id && id !== state.settings.googleClientId) {
     state.settings.googleClientId = id;
     save();
