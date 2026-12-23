@@ -291,12 +291,21 @@ export async function syncNow() {
       const remote = await download(f.id);
       if (!m.version) {
         if (!hooks.hasContent()) apply(remote, f);
+        else if (hooks.leadCount(hooks.getData()) === 0 || hooks.leadCount(remote.data) === 0) {
+          // one side has no leads yet (just tasks or settings): combine both without asking, nothing is lost
+          hooks.applyRemote(hooks.merge(remote.data));
+          changed();
+          await push(f, { force: true });
+          const n = hooks.leadCount(hooks.getData());
+          hooks.toast(`Synced with Google Drive: ${n} ${n === 1 ? "lead" : "leads"} on every device`);
+        }
         else if (same(remote.data, hooks.getData())) setMeta({ fileId: f.id, version: f.version, dirty: false, hash: fingerprint(hooks.getData()) });
         else await choose(remote, f);
       } else if (!m.dirty) apply(remote, f);
       else await choose(remote, f);
     } else if (m.dirty) await push(f);
-    setMeta({ lastSync: Date.now() });
+    const now = await findFile().catch(() => null);
+    setMeta({ lastSync: Date.now(), drive: now ? { leads: Number(now.appProperties?.leads || 0), savedAt: Number(now.appProperties?.savedAt || 0), device: now.appProperties?.device || "" } : null });
     setStatus("ok", `Synced ${when(Date.now())}${meta().account ? ` · ${meta().account}` : ""}`);
   } catch (e) {
     if (e.code === "expired") setStatus("paused", "Google sign-in ended. Reconnect to keep syncing");

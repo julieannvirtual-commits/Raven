@@ -2558,7 +2558,12 @@ function fillSyncDlg() {
   $("syncOff").hidden = !on;
   $("syncId").value = state.settings.googleClientId || "";
   $("syncIdRow").hidden = on && !!cleanClientId(state.settings.googleClientId) && st.kind !== "error";
-  $("syncAccount").textContent = m.account ? `Google account: ${m.account}. Use this same account on every device.` : "Use the same Google account on every device.";
+  const here = leadCount(state);
+  const d = m.drive;
+  $("syncAccount").innerHTML =
+    (m.account ? `Google account: <strong>${escapeHtml(m.account)}</strong>. Use this same account on every device.` : "Use the same Google account on every device.") +
+    (on ? `<br>This browser: <strong>${here} ${here === 1 ? "lead" : "leads"}</strong>` : "") +
+    (on && d ? ` · Google Drive copy: <strong>${d.leads} ${d.leads === 1 ? "lead" : "leads"}</strong>, saved ${escapeHtml(sync.when(d.savedAt))}${d.device ? ` on ${escapeHtml(d.device)}` : ""}` : on && m.lastSync ? " · No copy in Google Drive yet" : "");
 }
 async function syncGo() {
   const err = $("syncErr");
